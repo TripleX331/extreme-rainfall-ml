@@ -441,17 +441,3 @@ pytest -q
 - **引用本仓库**：可采用“于宸沣. 基于多变量与滞后特征的极端降水识别及高维特征对比分析[CP/OL]. 2026. <https://github.com/TripleX331/extreme-rainfall-ml>.”
 
 ---
-
-## 16. GitHub 仓库
-
-本仓库已创建并推送到 GitHub：
-
-- **仓库地址**：<https://github.com/TripleX331/extreme-rainfall-ml>
-- **可见性**：**Public（公开）**，任何人可访问、克隆、引用与复现。
-- **独立管理**：本目录是独立 Git 仓库（独立 `.git`、独立远程、独立分支与标签），不隶属于其他项目仓库，可单独 clone、运行与维护。
-- **克隆**：
-
-```powershell
-git clone https://github.com/TripleX331/extreme-rainfall-ml.git
-cd extreme-rainfall-ml
-```
