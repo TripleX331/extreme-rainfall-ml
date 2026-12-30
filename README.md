@@ -52,7 +52,7 @@
 
 ### 2.1 数据集
 
-- **来源**：[Open-Meteo Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api)（免费、公开、无需 API Key）。按官方文档，Historical API 默认采用多源再分析/模式产品的最佳匹配，可能包括 **ERA5（0.25°，再分析）、ERA5-Land（0.1°，再分析）与 ECMWF IFS（9 km，2017 年起，模式产品）**等来源；本项目请求**未固定 `models` 参数**，获取的是 API 默认多源日尺度数据，**不能称为“单一 ERA5 产品”，也不能把逐日数值归因于单一产品**。所有来源均为网格产品，不是站点实测（Hersbach et al., 2020）。
+- **来源**：[Open-Meteo Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api)。按官方文档，Historical API 默认采用多源再分析/模式产品的最佳匹配，可能包括 **ERA5（0.25°，再分析）、ERA5-Land（0.1°，再分析）与 ECMWF IFS（9 km，2017 年起，模式产品）**等来源；本项目请求**未固定 `models` 参数**，获取的是 API 默认多源日尺度数据，**不能称为“单一 ERA5 产品”，也不能把逐日数值归因于单一产品**。所有来源均为网格产品，不是站点实测（Hersbach et al., 2020）。
 - **下载日期**：2026-12-30；原始响应 JSON 保存在 `data/raw/api_responses/`，合并表为 `data/raw/weather_raw.csv`（10,956 行 × 21 列），下载元数据与 SHA256 见 `data/raw/download_log.json`。
 - **站点**（请求坐标 → API 返回网格点）：
   - 北京：39.9042°N, 116.4074°E → 39.89°N, 116.36°E，网格高程 47 m；
@@ -381,9 +381,9 @@ pytest -q
 
 ## 11. 个人贡献
 
-> **作者：________（请填写姓名 / 学号 / 班级）**
+> **作者：于宸沣**
 
-本项目为可复现的课程/竞赛项目交付物。**本版本在 AI 编程助手（DeepSeek Harness）协助下完成数据下载、代码实现、实验运行、图表生成与文稿初稿，并由独立验证者完成测试与泄漏审计；作者对研究设计、结果解释、报告定稿和最终提交内容负责。** 提交前请作者按实际情况核对下列分工，不要虚报未参与的工作：
+**本版本在DeepSeek Harness协助下完成数据下载、代码实现、实验运行、图表生成与文稿初稿，并由独立验证者完成测试与泄漏审计；作者对研究设计、结果解释、报告定稿和最终提交内容负责。**
 
 - **研究设计与问题定义**：确定任务边界、RQ1–RQ4、标签口径、时间划分与验证规则；
 - **数据获取与质量控制**：Open-Meteo 历史天气 API 多源数据（ERA5/ERA5-Land/IFS 默认组合）下载、原始响应存档、质量检查、清洗与因果缺失策略；
@@ -392,7 +392,6 @@ pytest -q
 - **可视化与报告**：图表、报告 PDF、README、GitHub 目录与复现说明；
 - **验证与复核**：pytest、EDA notebook、独立复算与泄漏审计。
 
-如为小组项目，请补充成员姓名、学号、各自负责模块与贡献比例，并说明 AI 工具的使用范围。
 
 ---
 
@@ -439,7 +438,7 @@ pytest -q
 
 - **代码**：MIT License（见 [`LICENSE`](LICENSE)）。
 - **数据**：原始数据来自 Open-Meteo Historical Weather API（默认多源：ERA5/ERA5-Land/ECMWF IFS 等），按 Open-Meteo Licence 采用 **CC BY 4.0** 许可、免费用于非商业用途；底层 ERA5/ERA5-Land 等数据应同时遵循 Copernicus/ECMWF 的署名要求。使用、再分发或发表时请引用 Open-Meteo、ERA5（Hersbach et al., 2020）与本仓库，并说明数据为默认多源组合、未固定 `models`。
-- **引用本仓库**：可采用“作者. 基于多变量与滞后特征的极端降水识别及高维特征对比分析[CP/OL]. 2026. <https://github.com/TripleX331/extreme-rainfall-ml>.”并在提交前补充姓名。
+- **引用本仓库**：可采用“于宸沣. 基于多变量与滞后特征的极端降水识别及高维特征对比分析[CP/OL]. 2026. <https://github.com/TripleX331/extreme-rainfall-ml>.”
 
 ---
 
