@@ -456,15 +456,3 @@ pytest -q
 git clone https://github.com/TripleX331/extreme-rainfall-ml.git
 cd extreme-rainfall-ml
 ```
-
-- **分支与标签**：`main` 分支、`v1.0.0` 标签。
-- **本地复现后更新**：
-
-```powershell
-git add -A
-git commit -m "Update results and report"
-git push
-```
-
-> 不要提交 `.venv/`、`__pycache__/`、`.pytest_cache/` 等环境文件；`.gitignore` 已配置。原始与处理后数据、完整结果与报告已随仓库纳入版本管理以保证可直接复现；若目标平台限制数据文件，可改为通过 `00_download_data.py` 重新获取。
-> 注意：仓库作者身份占位（`作者：________`）需要由作者本人填写；本版本在 AI 编程助手协助下完成，具体说明见“个人贡献”与报告第 15 章。
