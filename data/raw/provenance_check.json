@@ -1,0 +1,68 @@
+{
+  "checked_at_local": "2026-12-30",
+  "purpose": "核验 Open-Meteo Historical Weather API 默认返回是否为纯 ERA5；结果用于修正所有文档的数据来源表述。",
+  "station": {
+    "id": "beijing",
+    "name": "北京",
+    "requested_latitude": 39.9042,
+    "requested_longitude": 116.4074
+  },
+  "probe_dates": [
+    "2023-07-29",
+    "2023-07-30",
+    "2023-07-31"
+  ],
+  "timezone": "Asia/Shanghai",
+  "variables_checked": [
+    "precipitation_sum",
+    "temperature_2m_mean",
+    "relative_humidity_2m_mean"
+  ],
+  "stored_default_precip_mm": [
+    26.2,
+    55.8,
+    76.6
+  ],
+  "stored_default_temp_mean_c": [
+    25.2,
+    24.3,
+    25.1
+  ],
+  "default_api_precip_mm": [
+    26.2,
+    55.8,
+    76.6
+  ],
+  "default_api_temp_mean_c": [
+    25.2,
+    24.3,
+    25.1
+  ],
+  "explicit_models_era5_precip_mm": [
+    22.3,
+    79.9,
+    76.3
+  ],
+  "explicit_models_era5_temp_mean_c": [
+    26.4,
+    25,
+    25.8
+  ],
+  "explicit_models_era5_land_precip_mm": [
+    null,
+    null,
+    null
+  ],
+  "explicit_models_era5_land_temp_mean_c": [
+    25.1,
+    24.4,
+    24.9
+  ],
+  "explicit_models_ecmwf_ifs025": "未取得有效值（请求参数/可用性受限，未用于结论）",
+  "conclusion": "默认返回与仓库存储值逐日完全一致，但与显式 models=era5 不一致；结合官方文档（ERA5/ERA5-Land/ECMWF IFS 多源），本数据集应表述为 Open-Meteo 历史 API 默认多源最佳匹配，而非纯 ERA5。",
+  "official_docs_quote": "Gap-free and consistent historical weather data using weather reanalysis from ERA5 (0.25°, from 1940) and ERA5-Land (0.1°, from 1950) and ECMWF IFS (9 km, from 2017).",
+  "docs_url": "https://open-meteo.com/en/docs/historical-weather-api",
+  "probe_request_example": "https://archive-api.open-meteo.com/v1/archive?latitude=39.9042&longitude=116.4074&start_date=2023-07-29&end_date=2023-07-31&daily=precipitation_sum,temperature_2m_mean,relative_humidity_2m_mean&timezone=Asia%2FShanghai",
+  "explicit_era5_request_example": "https://archive-api.open-meteo.com/v1/archive?latitude=39.9042&longitude=116.4074&start_date=2023-07-29&end_date=2023-07-31&daily=precipitation_sum,temperature_2m_mean,relative_humidity_2m_mean&timezone=Asia%2FShanghai&models=era5",
+  "note": "此核验仅比较少量日期，用于判定数据来源口径；不改变原始数据、标签或建模结果。"
+}

@@ -1,0 +1,6 @@
+﻿rank,model,model_label,feature_group,feature_count,val_pr_auc_mean,val_pr_auc_std,test_pr_auc_mean,test_f1_mean,test_recall_mean
+1,logistic_regression,逻辑回归,F2,28,0.357055,0.0,0.374667,0.440529,0.49505
+2,random_forest,随机森林,F3,56,0.357027,0.007646,0.293716,0.373988,0.546535
+3,random_forest,随机森林,F1,16,0.348236,0.003941,0.304734,0.401306,0.564356
+4,logistic_regression,逻辑回归,F3,56,0.346756,0.0,0.318991,0.383673,0.465347
+5,logistic_regression,逻辑回归,F1,16,0.340772,0.0,0.382246,0.465517,0.534653

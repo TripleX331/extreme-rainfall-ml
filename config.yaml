@@ -1,0 +1,150 @@
+# ============================================================
+# 极端降水识别项目配置（单一事实来源）
+# 所有脚本通过 src/common.py 的 load_config() 读取本文件。
+# ============================================================
+project:
+  name: extreme-rainfall-ml
+  title: 基于多变量与滞后特征的极端降水识别及高维特征对比分析
+  version: 1.0.0
+  seed: 42
+  timezone: Asia/Shanghai
+
+data:
+  # 实测默认返回并非纯 ERA5：官方默认历史数据综合 ERA5 / ERA5-Land / ECMWF IFS 等；
+  # 本请求未指定 models 参数，故统一表述为“Open-Meteo 默认多源最佳匹配”。
+  source_name: "Open-Meteo Historical Weather API (default multi-source: ERA5 / ERA5-Land / ECMWF IFS)"
+  source_name_cn: "Open-Meteo 历史天气 API 默认多源最佳匹配（ERA5 / ERA5-Land / ECMWF IFS 等）"
+  source_url: https://open-meteo.com/en/docs/historical-weather-api
+  api_url: https://archive-api.open-meteo.com/v1/archive
+  start_date: '2014-01-01'
+  end_date: '2023-12-31'
+  timezone: Asia/Shanghai
+  request_timeout_sec: 60
+  daily_variables:
+    - temperature_2m_mean
+    - temperature_2m_max
+    - temperature_2m_min
+    - relative_humidity_2m_mean
+    - dew_point_2m_mean
+    - surface_pressure_mean
+    - wind_speed_10m_mean
+    - wind_gusts_10m_max
+    - wind_direction_10m_dominant
+    - precipitation_sum
+    - shortwave_radiation_sum
+    - et0_fao_evapotranspiration
+    - sunshine_duration
+    - cloud_cover_mean
+    - precipitation_hours
+  stations:
+    - id: beijing
+      name: 北京
+      latitude: 39.9042
+      longitude: 116.4074
+    - id: tianjin
+      name: 天津
+      latitude: 39.0842
+      longitude: 117.2009
+    - id: shijiazhuang
+      name: 石家庄
+      latitude: 38.0428
+      longitude: 114.5149
+  station_label_map:
+    beijing: 北京
+    tianjin: 天津
+    shijiazhuang: 石家庄
+  raw_file: data/raw/weather_raw.csv
+  metadata_file: data/raw/stations_metadata.csv
+  download_log: data/raw/download_log.json
+  api_response_dir: data/raw/api_responses
+  clean_file: data/processed/clean_data.csv
+  features_file: data/processed/features.csv
+  modeling_file: data/processed/modeling_dataset.csv
+
+labels:
+  primary_quantile: 0.95
+  sensitivity_quantiles: [0.90, 0.95, 0.99]
+  threshold_source: train_period   # 主实验阈值只用训练期降水估计，避免使用验证/测试期信息
+  precipitation_col: precipitation_sum
+  label_col: label
+
+split:
+  # 按日期切分，确保同一天三个站点落在同一集合；比例约为 70% / 15% / 15%
+  train_end: '2020-12-31'
+  val_end: '2022-06-30'
+  train_fraction_expected: 0.70
+  val_fraction_expected: 0.15
+  test_fraction_expected: 0.15
+
+features:
+  warmup_days: 7
+  lags: [1, 2, 3]
+  rolling_windows: [3, 5, 7]
+  rainy_months: [6, 7, 8, 9]
+  wet_day_mm: 1.0
+  groups:
+    F1:
+      label: 基础特征（前 1 日气象）
+      description: 前一日气温、湿度、气压、风、前期降水、辐射与云量等 16 个特征
+    F2:
+      label: 基础 + 滞后特征
+      description: F1 + 5 个关键变量的 lag2/lag3，共 28 个特征
+    F3:
+      label: 基础 + 滞后 + 滑动/变化/交互/日历特征
+      description: F2 + 过去 3/5/7 日降水统计、滑动均值、变化量、物理交互与日历特征，共 56 个特征
+
+models:
+  seeds: [42, 2024, 7, 123, 2025]
+  primary_seed: 42
+  logistic_regression:
+    C: 1.0
+    max_iter: 3000
+    solver: lbfgs
+    class_weight: balanced
+  random_forest:
+    n_estimators: 300
+    min_samples_leaf: 5
+    max_features: sqrt
+    class_weight: balanced_subsample
+    n_jobs: -1
+  svm:
+    C: 1.0
+    kernel: rbf
+    gamma: scale
+    probability: true
+    class_weight: balanced
+  xgboost:
+    n_estimators: 300
+    learning_rate: 0.05
+    max_depth: 4
+    min_child_weight: 1
+    subsample: 0.9
+    colsample_bytree: 0.9
+    reg_lambda: 1.0
+    eval_metric: logloss
+    tree_method: hist
+    n_jobs: -1
+
+experiments:
+  feature_selection_k: [10, 20, 30]
+  pca_variance_threshold: 0.95
+  pca_fixed_components: [10, 20, 30]
+  imbalance_strategies: [none_0.5, balanced_0.5, balanced_val_f1, oversample_0.5, oversample_val_f1]
+  cv_folds: 4
+  cv_seeds: [42, 2024, 7]
+  sensitivity_models: [logistic_regression, random_forest, svm, xgboost]
+  permutation_repeats: 10
+  bootstrap_resamples: 1000
+
+evaluation:
+  default_threshold: 0.5
+  threshold_strategy: val_f1
+  primary_metric: pr_auc
+
+paths:
+  results_dir: results
+  figures_dir: figures
+  docs_dir: docs
+  report_html: docs/project_report.html
+  report_pdf: docs/project_report.pdf
+  notebook: notebooks/exploratory_analysis.ipynb

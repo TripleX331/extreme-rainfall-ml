@@ -1,0 +1,761 @@
+[run_all] start 2026-12-30T20:22:34+08:00
+[run_all] >>> python src/00_download_data.py
+[skip] 原始数据已存在: data\raw\weather_raw.csv（使用 --force 重新下载）
+[run_all] >>> python src/01_check_data.py
+==============================================================================
+01 数据检查：原始多源历史日尺度数据集
+==============================================================================
+数据来源 : Open-Meteo Historical Weather API (default multi-source: ERA5 / ERA5-Land / ECMWF IFS)
+时间范围 : 2014-01-01 ~ 2023-12-31
+站点数量 : 3  ['北京', '石家庄', '天津']
+样本数量 : 10956 行 × 21 列（其中逐日变量 15 个）
+重复记录 : 0
+缺失单元格: 0 / 164340
+
+各站时间连续性：
+  北京  : 预期 3652 天，实际 3652 天，缺失日期 0 个
+  石家庄 : 预期 3652 天，实际 3652 天，缺失日期 0 个
+  天津  : 预期 3652 天，实际 3652 天，缺失日期 0 个
+物理范围违规: 0
+全期站点 p95 阈值（仅检查用）: {'beijing': 9.8, 'shijiazhuang': 8.34, 'tianjin': 9.5}
+全期 p95 极端样本初步计数: 553 / 10956 (5.05%)
+------------------------------------------------------------------------------
+[saved] results\data_statistics.csv
+[saved] results\raw_variable_summary.csv
+[saved] results\data_quality.json
+[saved] results\data_dictionary.csv
+[saved] figures\variable_distribution.png
+==============================================================================
+[run_all] >>> python src/02_clean_data.py
+==============================================================================
+02 数据清洗：去重、单位统一、连续网格与因果缺失处理
+==============================================================================
+单位转换: wind_speed/wind_gust km/h → m/s；sunshine s → h
+物理越界置空: 0 个单元格
+因果前向填充: 共填补 0 个单元格（limit=2 日；降水不填）
+原始 10956 行 → 清洗后 10956 行；重复删除 0 行
+清洗后缺失单元格: 0（降水缺失 0）
+说明: 极端降水与统计离群值均保留；仅物理越界值被置空。
+------------------------------------------------------------------------------
+[saved] data\processed\clean_data.csv
+[saved] results\cleaning_report.json
+[saved] results\data_statistics.csv
+==============================================================================
+[run_all] >>> python src/03_make_features.py
+==============================================================================
+03 特征工程：F1 基础 → F2 滞后 → F3 滑动/变化/交互/日历
+==============================================================================
+样本 10956 行；预热期剔除标记 21 行（每日 3 站 × 前 7 日）
+特征数量: F1=16, F2=28, F3=56
+预热日期: 2014-01-01 ~ 2014-01-07（每站 7 天）
+因果性: 全部特征只使用 t-1 及更早气象观测；日历特征使用已知日期；target 降水仅进入标签。
+------------------------------------------------------------------------------
+[saved] data\processed\features.csv
+[saved] results\feature_summary.csv
+[saved] results\feature_dictionary.csv
+[saved] results\feature_engineering_report.json
+==============================================================================
+[run_all] >>> python src/04_make_labels.py
+==============================================================================
+04 标签定义与时间序列划分
+==============================================================================
+原始特征表 10956 行 → 建模集 10935 行；删除预热/缺失 21 行
+被删除行中的极端事件: 0 个（应尽量为 0；本数据为 0）
+
+阈值（训练期，mm）:
+station  q90_train_mm  q95_train_mm  q99_train_mm
+     北京           3.2          8.90         29.24
+    石家庄           2.7          7.82         22.11
+     天津           3.1          9.20         25.53
+
+数据划分:
+split start_date   end_date  n_days  n_rows  n_extreme  extreme_rate  share_of_rows
+train 2014-01-08 2020-12-31    2550    7650        388       0.05072        0.69959
+  val 2021-01-01 2022-06-30     546    1638         99       0.06044        0.14979
+ test 2022-07-01 2023-12-31     549    1647        101       0.06132        0.15062
+
+主标签按站点:
+station  threshold_mm  n_rows  n_extreme  extreme_rate
+     北京          8.90    3645        204       0.05597
+    石家庄          7.82    3645        194       0.05322
+     天津          9.20    3645        190       0.05213
+   全部站点           NaN   10935        588       0.05377
+
+降水强度背景（q95 事件）:
+station  n_extreme  median_extreme_mm  n_extreme_ge25  n_extreme_ge50  share_extreme_ge25  share_extreme_ge50
+     北京        204              15.55              52              13              0.2549              0.0637
+    石家庄        194              14.15              36              15              0.1856              0.0773
+     天津        190              17.50              45              11              0.2368              0.0579
+   全部站点        588              15.80             133              39              0.2262              0.0663
+------------------------------------------------------------------------------
+[saved] data\processed\modeling_dataset.csv
+[saved] results\label_statistics.csv
+[saved] results\label_thresholds.csv
+[saved] results\split_summary.csv
+[saved] results\extreme_event_distribution.csv
+[saved] results\precipitation_context.csv
+[saved] results\labeling_report.json
+==============================================================================
+[run_all] >>> python src/05_train_models.py
+==============================================================================
+05 主实验 E1：4 模型 × 3 特征组 × 5 seeds（时间序列划分）
+==============================================================================
+数据: data/processed/modeling_dataset.csv | rows=10935 | train=7650, val=1638, test=1647
+特征组: F1=16, F2=28, F3=56 | seeds=[42, 2024, 7, 123, 2025]
+测试集仅用于最终评价；阈值只在验证集上按 F1 网格搜索选择。
+[E1 01/60] 逻辑回归 F1 seed=  42 | thr=0.85 | val PR-AUC=0.341 | test PR-AUC=0.382 F1=0.466 Recall=0.535 | fit=0.06s
+[E1 02/60] 逻辑回归 F1 seed=2024 | thr=0.85 | val PR-AUC=0.341 | test PR-AUC=0.382 F1=0.466 Recall=0.535 | fit=0.03s
+[E1 03/60] 逻辑回归 F1 seed=   7 | thr=0.85 | val PR-AUC=0.341 | test PR-AUC=0.382 F1=0.466 Recall=0.535 | fit=0.03s
+[E1 04/60] 逻辑回归 F1 seed= 123 | thr=0.85 | val PR-AUC=0.341 | test PR-AUC=0.382 F1=0.466 Recall=0.535 | fit=0.03s
+[E1 05/60] 逻辑回归 F1 seed=2025 | thr=0.85 | val PR-AUC=0.341 | test PR-AUC=0.382 F1=0.466 Recall=0.535 | fit=0.02s
+[E1 06/60] 随机森林 F1 seed=  42 | thr=0.32 | val PR-AUC=0.351 | test PR-AUC=0.305 F1=0.382 Recall=0.554 | fit=0.71s
+[E1 07/60] 随机森林 F1 seed=2024 | thr=0.34 | val PR-AUC=0.352 | test PR-AUC=0.305 F1=0.417 Recall=0.574 | fit=0.71s
+[E1 08/60] 随机森林 F1 seed=   7 | thr=0.33 | val PR-AUC=0.349 | test PR-AUC=0.305 F1=0.407 Recall=0.584 | fit=0.66s
+[E1 09/60] 随机森林 F1 seed= 123 | thr=0.32 | val PR-AUC=0.342 | test PR-AUC=0.299 F1=0.399 Recall=0.574 | fit=0.72s
+[E1 10/60] 随机森林 F1 seed=2025 | thr=0.35 | val PR-AUC=0.347 | test PR-AUC=0.309 F1=0.401 Recall=0.535 | fit=0.71s
+[E1 11/60] SVM  F1 seed=  42 | thr=0.15 | val PR-AUC=0.193 | test PR-AUC=0.297 F1=0.366 Recall=0.634 | fit=3.88s
+[E1 12/60] SVM  F1 seed=2024 | thr=0.15 | val PR-AUC=0.193 | test PR-AUC=0.297 F1=0.366 Recall=0.634 | fit=3.90s
+[E1 13/60] SVM  F1 seed=   7 | thr=0.15 | val PR-AUC=0.193 | test PR-AUC=0.297 F1=0.366 Recall=0.634 | fit=3.64s
+[E1 14/60] SVM  F1 seed= 123 | thr=0.15 | val PR-AUC=0.193 | test PR-AUC=0.297 F1=0.366 Recall=0.634 | fit=3.90s
+[E1 15/60] SVM  F1 seed=2025 | thr=0.15 | val PR-AUC=0.193 | test PR-AUC=0.297 F1=0.365 Recall=0.644 | fit=3.90s
+[E1 16/60] XGBoost F1 seed=  42 | thr=0.50 | val PR-AUC=0.318 | test PR-AUC=0.320 F1=0.380 Recall=0.673 | fit=0.33s
+[E1 17/60] XGBoost F1 seed=2024 | thr=0.43 | val PR-AUC=0.325 | test PR-AUC=0.323 F1=0.372 Recall=0.743 | fit=0.13s
+[E1 18/60] XGBoost F1 seed=   7 | thr=0.46 | val PR-AUC=0.313 | test PR-AUC=0.329 F1=0.381 Recall=0.723 | fit=0.14s
+[E1 19/60] XGBoost F1 seed= 123 | thr=0.52 | val PR-AUC=0.337 | test PR-AUC=0.311 F1=0.388 Recall=0.644 | fit=0.14s
+[E1 20/60] XGBoost F1 seed=2025 | thr=0.54 | val PR-AUC=0.331 | test PR-AUC=0.336 F1=0.391 Recall=0.653 | fit=0.14s
+[E1 21/60] 逻辑回归 F2 seed=  42 | thr=0.87 | val PR-AUC=0.357 | test PR-AUC=0.375 F1=0.441 Recall=0.495 | fit=0.04s
+[E1 22/60] 逻辑回归 F2 seed=2024 | thr=0.87 | val PR-AUC=0.357 | test PR-AUC=0.375 F1=0.441 Recall=0.495 | fit=0.03s
+[E1 23/60] 逻辑回归 F2 seed=   7 | thr=0.87 | val PR-AUC=0.357 | test PR-AUC=0.375 F1=0.441 Recall=0.495 | fit=0.04s
+[E1 24/60] 逻辑回归 F2 seed= 123 | thr=0.87 | val PR-AUC=0.357 | test PR-AUC=0.375 F1=0.441 Recall=0.495 | fit=0.03s
+[E1 25/60] 逻辑回归 F2 seed=2025 | thr=0.87 | val PR-AUC=0.357 | test PR-AUC=0.375 F1=0.441 Recall=0.495 | fit=0.04s
+[E1 26/60] 随机森林 F2 seed=  42 | thr=0.28 | val PR-AUC=0.349 | test PR-AUC=0.307 F1=0.396 Recall=0.624 | fit=0.68s
+[E1 27/60] 随机森林 F2 seed=2024 | thr=0.33 | val PR-AUC=0.347 | test PR-AUC=0.307 F1=0.400 Recall=0.535 | fit=0.72s
+[E1 28/60] 随机森林 F2 seed=   7 | thr=0.29 | val PR-AUC=0.337 | test PR-AUC=0.314 F1=0.386 Recall=0.584 | fit=0.69s
+[E1 29/60] 随机森林 F2 seed= 123 | thr=0.31 | val PR-AUC=0.334 | test PR-AUC=0.292 F1=0.400 Recall=0.574 | fit=0.68s
+[E1 30/60] 随机森林 F2 seed=2025 | thr=0.28 | val PR-AUC=0.334 | test PR-AUC=0.321 F1=0.399 Recall=0.604 | fit=0.69s
+[E1 31/60] SVM  F2 seed=  42 | thr=0.16 | val PR-AUC=0.233 | test PR-AUC=0.296 F1=0.396 Recall=0.604 | fit=4.14s
+[E1 32/60] SVM  F2 seed=2024 | thr=0.17 | val PR-AUC=0.233 | test PR-AUC=0.296 F1=0.382 Recall=0.545 | fit=4.22s
+[E1 33/60] SVM  F2 seed=   7 | thr=0.16 | val PR-AUC=0.233 | test PR-AUC=0.296 F1=0.396 Recall=0.604 | fit=4.18s
+[E1 34/60] SVM  F2 seed= 123 | thr=0.16 | val PR-AUC=0.233 | test PR-AUC=0.296 F1=0.394 Recall=0.604 | fit=4.17s
+[E1 35/60] SVM  F2 seed=2025 | thr=0.17 | val PR-AUC=0.233 | test PR-AUC=0.296 F1=0.385 Recall=0.545 | fit=3.94s
+[E1 36/60] XGBoost F2 seed=  42 | thr=0.72 | val PR-AUC=0.336 | test PR-AUC=0.306 F1=0.324 Recall=0.337 | fit=0.23s
+[E1 37/60] XGBoost F2 seed=2024 | thr=0.61 | val PR-AUC=0.309 | test PR-AUC=0.298 F1=0.369 Recall=0.475 | fit=0.22s
+[E1 38/60] XGBoost F2 seed=   7 | thr=0.69 | val PR-AUC=0.300 | test PR-AUC=0.322 F1=0.348 Recall=0.386 | fit=0.24s
+[E1 39/60] XGBoost F2 seed= 123 | thr=0.60 | val PR-AUC=0.321 | test PR-AUC=0.311 F1=0.368 Recall=0.475 | fit=0.34s
+[E1 40/60] XGBoost F2 seed=2025 | thr=0.58 | val PR-AUC=0.335 | test PR-AUC=0.309 F1=0.387 Recall=0.535 | fit=0.33s
+[E1 41/60] 逻辑回归 F3 seed=  42 | thr=0.84 | val PR-AUC=0.347 | test PR-AUC=0.319 F1=0.384 Recall=0.465 | fit=0.08s
+[E1 42/60] 逻辑回归 F3 seed=2024 | thr=0.84 | val PR-AUC=0.347 | test PR-AUC=0.319 F1=0.384 Recall=0.465 | fit=0.09s
+[E1 43/60] 逻辑回归 F3 seed=   7 | thr=0.84 | val PR-AUC=0.347 | test PR-AUC=0.319 F1=0.384 Recall=0.465 | fit=0.07s
+[E1 44/60] 逻辑回归 F3 seed= 123 | thr=0.84 | val PR-AUC=0.347 | test PR-AUC=0.319 F1=0.384 Recall=0.465 | fit=0.07s
+[E1 45/60] 逻辑回归 F3 seed=2025 | thr=0.84 | val PR-AUC=0.347 | test PR-AUC=0.319 F1=0.384 Recall=0.465 | fit=0.06s
+[E1 46/60] 随机森林 F3 seed=  42 | thr=0.30 | val PR-AUC=0.350 | test PR-AUC=0.301 F1=0.371 Recall=0.535 | fit=0.75s
+[E1 47/60] 随机森林 F3 seed=2024 | thr=0.28 | val PR-AUC=0.355 | test PR-AUC=0.279 F1=0.364 Recall=0.554 | fit=0.77s
+[E1 48/60] 随机森林 F3 seed=   7 | thr=0.26 | val PR-AUC=0.354 | test PR-AUC=0.291 F1=0.377 Recall=0.604 | fit=0.73s
+[E1 49/60] 随机森林 F3 seed= 123 | thr=0.36 | val PR-AUC=0.356 | test PR-AUC=0.304 F1=0.387 Recall=0.465 | fit=0.75s
+[E1 50/60] 随机森林 F3 seed=2025 | thr=0.27 | val PR-AUC=0.370 | test PR-AUC=0.293 F1=0.372 Recall=0.574 | fit=0.73s
+[E1 51/60] SVM  F3 seed=  42 | thr=0.13 | val PR-AUC=0.241 | test PR-AUC=0.267 F1=0.364 Recall=0.624 | fit=4.89s
+[E1 52/60] SVM  F3 seed=2024 | thr=0.13 | val PR-AUC=0.241 | test PR-AUC=0.267 F1=0.364 Recall=0.624 | fit=4.33s
+[E1 53/60] SVM  F3 seed=   7 | thr=0.13 | val PR-AUC=0.241 | test PR-AUC=0.267 F1=0.364 Recall=0.624 | fit=4.52s
+[E1 54/60] SVM  F3 seed= 123 | thr=0.13 | val PR-AUC=0.241 | test PR-AUC=0.267 F1=0.361 Recall=0.624 | fit=4.31s
+[E1 55/60] SVM  F3 seed=2025 | thr=0.13 | val PR-AUC=0.241 | test PR-AUC=0.267 F1=0.364 Recall=0.624 | fit=4.29s
+[E1 56/60] XGBoost F3 seed=  42 | thr=0.66 | val PR-AUC=0.335 | test PR-AUC=0.313 F1=0.395 Recall=0.465 | fit=0.29s
+[E1 57/60] XGBoost F3 seed=2024 | thr=0.61 | val PR-AUC=0.329 | test PR-AUC=0.305 F1=0.386 Recall=0.505 | fit=0.29s
+[E1 58/60] XGBoost F3 seed=   7 | thr=0.55 | val PR-AUC=0.339 | test PR-AUC=0.328 F1=0.412 Recall=0.604 | fit=0.45s
+[E1 59/60] XGBoost F3 seed= 123 | thr=0.55 | val PR-AUC=0.350 | test PR-AUC=0.309 F1=0.384 Recall=0.564 | fit=0.39s
+[E1 60/60] XGBoost F3 seed=2025 | thr=0.46 | val PR-AUC=0.328 | test PR-AUC=0.309 F1=0.379 Recall=0.594 | fit=0.27s
+
+==============================================================================
+E1 汇总（测试集，5 seeds 均值；阈值由验证集选择）
+==============================================================================
+
+PR-AUC:
+feature_group           F1     F2     F3
+model                                   
+logistic_regression  0.382  0.375  0.319
+random_forest        0.305  0.308  0.294
+svm                  0.297  0.296  0.267
+xgboost              0.324  0.309  0.312
+
+F1:
+feature_group           F1     F2     F3
+model                                   
+logistic_regression  0.466  0.441  0.384
+random_forest        0.401  0.396  0.374
+svm                  0.366  0.390  0.364
+xgboost              0.382  0.359  0.391
+
+Recall:
+feature_group           F1     F2     F3
+model                                   
+logistic_regression  0.535  0.495  0.465
+random_forest        0.564  0.584  0.547
+svm                  0.636  0.580  0.624
+xgboost              0.687  0.442  0.547
+
+Val PR-AUC:
+feature_group           F1     F2     F3
+model                                   
+logistic_regression  0.341  0.357  0.347
+random_forest        0.348  0.340  0.357
+svm                  0.193  0.233  0.241
+xgboost              0.325  0.320  0.336
+
+主配置（验证集 PR-AUC 最高）: 逻辑回归 + F2 | val PR-AUC=0.357±0.000 | test PR-AUC=0.375±0.000 | test F1=0.441
+E1 用时 119.8s；共 60 次拟合。
+------------------------------------------------------------------------------
+[saved] results\model_comparison.csv
+[saved] results\feature_comparison.csv
+[saved] results\confusion_matrix.csv
+[saved] results\predictions_test.csv
+[saved] results\best_config.json
+[saved] results\experiment_log.json
+==============================================================================
+[run_all] >>> python src/06_feature_analysis.py
+==============================================================================
+06 高维特征与误差分析（E2–E7）
+==============================================================================
+主配置（来自验证集 PR-AUC 选择）: 逻辑回归 + F2 | seed=42 | val PR-AUC=0.357 | test PR-AUC=0.375
+==============================================================================
+E2 特征选择：SelectKBest(f_classif) Top-k（仅训练折拟合）
+==============================================================================
+[E2 01/80] 逻辑回归 k=10 seed=  42 | test PR-AUC=0.330 F1=0.365 fit=0.03s
+[E2 02/80] 逻辑回归 k=10 seed=2024 | test PR-AUC=0.330 F1=0.365 fit=0.03s
+[E2 03/80] 逻辑回归 k=10 seed=   7 | test PR-AUC=0.330 F1=0.365 fit=0.02s
+[E2 04/80] 逻辑回归 k=10 seed= 123 | test PR-AUC=0.330 F1=0.365 fit=0.03s
+[E2 05/80] 逻辑回归 k=10 seed=2025 | test PR-AUC=0.330 F1=0.365 fit=0.02s
+[E2 06/80] 随机森林 k=10 seed=  42 | test PR-AUC=0.297 F1=0.380 fit=0.63s
+[E2 07/80] 随机森林 k=10 seed=2024 | test PR-AUC=0.300 F1=0.390 fit=0.62s
+[E2 08/80] 随机森林 k=10 seed=   7 | test PR-AUC=0.294 F1=0.378 fit=0.64s
+[E2 09/80] 随机森林 k=10 seed= 123 | test PR-AUC=0.294 F1=0.383 fit=0.62s
+[E2 10/80] 随机森林 k=10 seed=2025 | test PR-AUC=0.300 F1=0.379 fit=0.63s
+[E2 11/80] SVM  k=10 seed=  42 | test PR-AUC=0.211 F1=0.338 fit=3.70s
+[E2 12/80] SVM  k=10 seed=2024 | test PR-AUC=0.211 F1=0.326 fit=3.62s
+[E2 13/80] SVM  k=10 seed=   7 | test PR-AUC=0.211 F1=0.337 fit=3.73s
+[E2 14/80] SVM  k=10 seed= 123 | test PR-AUC=0.211 F1=0.338 fit=3.58s
+[E2 15/80] SVM  k=10 seed=2025 | test PR-AUC=0.211 F1=0.340 fit=3.68s
+[E2 16/80] XGBoost k=10 seed=  42 | test PR-AUC=0.272 F1=0.316 fit=0.23s
+[E2 17/80] XGBoost k=10 seed=2024 | test PR-AUC=0.277 F1=0.347 fit=0.14s
+[E2 18/80] XGBoost k=10 seed=   7 | test PR-AUC=0.280 F1=0.364 fit=0.13s
+[E2 19/80] XGBoost k=10 seed= 123 | test PR-AUC=0.296 F1=0.364 fit=0.14s
+[E2 20/80] XGBoost k=10 seed=2025 | test PR-AUC=0.280 F1=0.371 fit=0.13s
+[E2 21/80] 逻辑回归 k=20 seed=  42 | test PR-AUC=0.332 F1=0.373 fit=0.03s
+[E2 22/80] 逻辑回归 k=20 seed=2024 | test PR-AUC=0.332 F1=0.373 fit=0.03s
+[E2 23/80] 逻辑回归 k=20 seed=   7 | test PR-AUC=0.332 F1=0.373 fit=0.03s
+[E2 24/80] 逻辑回归 k=20 seed= 123 | test PR-AUC=0.332 F1=0.373 fit=0.03s
+[E2 25/80] 逻辑回归 k=20 seed=2025 | test PR-AUC=0.332 F1=0.373 fit=0.03s
+[E2 26/80] 随机森林 k=20 seed=  42 | test PR-AUC=0.292 F1=0.353 fit=0.69s
+[E2 27/80] 随机森林 k=20 seed=2024 | test PR-AUC=0.292 F1=0.374 fit=0.69s
+[E2 28/80] 随机森林 k=20 seed=   7 | test PR-AUC=0.288 F1=0.363 fit=0.68s
+[E2 29/80] 随机森林 k=20 seed= 123 | test PR-AUC=0.287 F1=0.389 fit=0.66s
+[E2 30/80] 随机森林 k=20 seed=2025 | test PR-AUC=0.291 F1=0.378 fit=0.68s
+[E2 31/80] SVM  k=20 seed=  42 | test PR-AUC=0.204 F1=0.293 fit=4.09s
+[E2 32/80] SVM  k=20 seed=2024 | test PR-AUC=0.204 F1=0.296 fit=4.02s
+[E2 33/80] SVM  k=20 seed=   7 | test PR-AUC=0.204 F1=0.296 fit=4.22s
+[E2 34/80] SVM  k=20 seed= 123 | test PR-AUC=0.204 F1=0.296 fit=4.04s
+[E2 35/80] SVM  k=20 seed=2025 | test PR-AUC=0.204 F1=0.309 fit=4.05s
+[E2 36/80] XGBoost k=20 seed=  42 | test PR-AUC=0.260 F1=0.355 fit=0.16s
+[E2 37/80] XGBoost k=20 seed=2024 | test PR-AUC=0.274 F1=0.330 fit=0.17s
+[E2 38/80] XGBoost k=20 seed=   7 | test PR-AUC=0.269 F1=0.356 fit=0.16s
+[E2 39/80] XGBoost k=20 seed= 123 | test PR-AUC=0.276 F1=0.361 fit=0.16s
+[E2 40/80] XGBoost k=20 seed=2025 | test PR-AUC=0.264 F1=0.347 fit=0.17s
+[E2 41/80] 逻辑回归 k=30 seed=  42 | test PR-AUC=0.294 F1=0.373 fit=0.06s
+[E2 42/80] 逻辑回归 k=30 seed=2024 | test PR-AUC=0.294 F1=0.373 fit=0.06s
+[E2 43/80] 逻辑回归 k=30 seed=   7 | test PR-AUC=0.294 F1=0.373 fit=0.06s
+[E2 44/80] 逻辑回归 k=30 seed= 123 | test PR-AUC=0.294 F1=0.373 fit=0.07s
+[E2 45/80] 逻辑回归 k=30 seed=2025 | test PR-AUC=0.294 F1=0.373 fit=0.07s
+[E2 46/80] 随机森林 k=30 seed=  42 | test PR-AUC=0.274 F1=0.313 fit=0.74s
+[E2 47/80] 随机森林 k=30 seed=2024 | test PR-AUC=0.266 F1=0.357 fit=0.71s
+[E2 48/80] 随机森林 k=30 seed=   7 | test PR-AUC=0.262 F1=0.362 fit=0.69s
+[E2 49/80] 随机森林 k=30 seed= 123 | test PR-AUC=0.270 F1=0.369 fit=0.71s
+[E2 50/80] 随机森林 k=30 seed=2025 | test PR-AUC=0.282 F1=0.371 fit=0.75s
+[E2 51/80] SVM  k=30 seed=  42 | test PR-AUC=0.223 F1=0.316 fit=4.66s
+[E2 52/80] SVM  k=30 seed=2024 | test PR-AUC=0.223 F1=0.316 fit=4.93s
+[E2 53/80] SVM  k=30 seed=   7 | test PR-AUC=0.223 F1=0.316 fit=4.59s
+[E2 54/80] SVM  k=30 seed= 123 | test PR-AUC=0.223 F1=0.318 fit=4.65s
+[E2 55/80] SVM  k=30 seed=2025 | test PR-AUC=0.223 F1=0.319 fit=4.75s
+[E2 56/80] XGBoost k=30 seed=  42 | test PR-AUC=0.242 F1=0.347 fit=0.19s
+[E2 57/80] XGBoost k=30 seed=2024 | test PR-AUC=0.241 F1=0.329 fit=0.20s
+[E2 58/80] XGBoost k=30 seed=   7 | test PR-AUC=0.239 F1=0.333 fit=0.20s
+[E2 59/80] XGBoost k=30 seed= 123 | test PR-AUC=0.258 F1=0.337 fit=0.22s
+[E2 60/80] XGBoost k=30 seed=2025 | test PR-AUC=0.256 F1=0.338 fit=0.19s
+[E2 61/80] 逻辑回归 k=56 seed=  42 | test PR-AUC=0.319 F1=0.384 fit=0.06s
+[E2 62/80] 逻辑回归 k=56 seed=2024 | test PR-AUC=0.319 F1=0.384 fit=0.07s
+[E2 63/80] 逻辑回归 k=56 seed=   7 | test PR-AUC=0.319 F1=0.384 fit=0.06s
+[E2 64/80] 逻辑回归 k=56 seed= 123 | test PR-AUC=0.319 F1=0.384 fit=0.07s
+[E2 65/80] 逻辑回归 k=56 seed=2025 | test PR-AUC=0.319 F1=0.384 fit=0.07s
+[E2 66/80] 随机森林 k=56 seed=  42 | test PR-AUC=0.301 F1=0.371 fit=0.81s
+[E2 67/80] 随机森林 k=56 seed=2024 | test PR-AUC=0.279 F1=0.364 fit=0.81s
+[E2 68/80] 随机森林 k=56 seed=   7 | test PR-AUC=0.291 F1=0.377 fit=0.80s
+[E2 69/80] 随机森林 k=56 seed= 123 | test PR-AUC=0.304 F1=0.387 fit=0.77s
+[E2 70/80] 随机森林 k=56 seed=2025 | test PR-AUC=0.293 F1=0.372 fit=0.78s
+[E2 71/80] SVM  k=56 seed=  42 | test PR-AUC=0.267 F1=0.364 fit=4.48s
+[E2 72/80] SVM  k=56 seed=2024 | test PR-AUC=0.267 F1=0.364 fit=4.11s
+[E2 73/80] SVM  k=56 seed=   7 | test PR-AUC=0.267 F1=0.364 fit=4.18s
+[E2 74/80] SVM  k=56 seed= 123 | test PR-AUC=0.267 F1=0.361 fit=4.44s
+[E2 75/80] SVM  k=56 seed=2025 | test PR-AUC=0.267 F1=0.364 fit=4.49s
+[E2 76/80] XGBoost k=56 seed=  42 | test PR-AUC=0.313 F1=0.395 fit=0.26s
+[E2 77/80] XGBoost k=56 seed=2024 | test PR-AUC=0.305 F1=0.386 fit=0.40s
+[E2 78/80] XGBoost k=56 seed=   7 | test PR-AUC=0.328 F1=0.412 fit=0.32s
+[E2 79/80] XGBoost k=56 seed= 123 | test PR-AUC=0.309 F1=0.384 fit=0.26s
+[E2 80/80] XGBoost k=56 seed=2025 | test PR-AUC=0.309 F1=0.379 fit=0.26s
+
+E2 测试集 PR-AUC（均值）:
+k                       10     20     30     56
+model                                          
+logistic_regression  0.330  0.332  0.294  0.319
+random_forest        0.297  0.290  0.271  0.294
+svm                  0.211  0.204  0.223  0.267
+xgboost              0.281  0.269  0.247  0.312
+E2 用时 157.2s，共 80 次拟合。
+==============================================================================
+E3 PCA 降维：训练集拟合，95% 方差 / 10 / 20 / 30 主成分
+==============================================================================
+特征共线性诊断: F3 秩=43/56，零空间维数=13（存在 13 组严格线性依赖）
+训练集 PCA: 解释方差≥95% 需保留 19 个主成分（累计 0.9502）
+[E3 01/80] 逻辑回归 pca_95  seed=  42 | nPC=19 cumVar=0.950 | test PR-AUC=0.336 F1=0.408 | fit=0.02s
+[E3 02/80] 逻辑回归 pca_95  seed=2024 | nPC=19 cumVar=0.950 | test PR-AUC=0.336 F1=0.408 | fit=0.02s
+[E3 03/80] 逻辑回归 pca_95  seed=   7 | nPC=19 cumVar=0.950 | test PR-AUC=0.336 F1=0.408 | fit=0.02s
+[E3 04/80] 逻辑回归 pca_95  seed= 123 | nPC=19 cumVar=0.950 | test PR-AUC=0.336 F1=0.408 | fit=0.02s
+[E3 05/80] 逻辑回归 pca_95  seed=2025 | nPC=19 cumVar=0.950 | test PR-AUC=0.336 F1=0.408 | fit=0.02s
+[E3 06/80] 随机森林 pca_95  seed=  42 | nPC=19 cumVar=0.950 | test PR-AUC=0.353 F1=0.361 | fit=0.79s
+[E3 07/80] 随机森林 pca_95  seed=2024 | nPC=19 cumVar=0.950 | test PR-AUC=0.334 F1=0.377 | fit=0.79s
+[E3 08/80] 随机森林 pca_95  seed=   7 | nPC=19 cumVar=0.950 | test PR-AUC=0.332 F1=0.367 | fit=0.80s
+[E3 09/80] 随机森林 pca_95  seed= 123 | nPC=19 cumVar=0.950 | test PR-AUC=0.325 F1=0.348 | fit=0.78s
+[E3 10/80] 随机森林 pca_95  seed=2025 | nPC=19 cumVar=0.950 | test PR-AUC=0.338 F1=0.387 | fit=0.82s
+[E3 11/80] SVM  pca_95  seed=  42 | nPC=19 cumVar=0.950 | test PR-AUC=0.264 F1=0.386 | fit=3.55s
+[E3 12/80] SVM  pca_95  seed=2024 | nPC=19 cumVar=0.950 | test PR-AUC=0.264 F1=0.385 | fit=3.60s
+[E3 13/80] SVM  pca_95  seed=   7 | nPC=19 cumVar=0.950 | test PR-AUC=0.264 F1=0.389 | fit=3.62s
+[E3 14/80] SVM  pca_95  seed= 123 | nPC=19 cumVar=0.950 | test PR-AUC=0.264 F1=0.385 | fit=3.83s
+[E3 15/80] SVM  pca_95  seed=2025 | nPC=19 cumVar=0.950 | test PR-AUC=0.264 F1=0.388 | fit=3.55s
+[E3 16/80] XGBoost pca_95  seed=  42 | nPC=19 cumVar=0.950 | test PR-AUC=0.290 F1=0.370 | fit=0.23s
+[E3 17/80] XGBoost pca_95  seed=2024 | nPC=19 cumVar=0.950 | test PR-AUC=0.284 F1=0.375 | fit=0.28s
+[E3 18/80] XGBoost pca_95  seed=   7 | nPC=19 cumVar=0.950 | test PR-AUC=0.293 F1=0.365 | fit=0.26s
+[E3 19/80] XGBoost pca_95  seed= 123 | nPC=19 cumVar=0.950 | test PR-AUC=0.310 F1=0.364 | fit=0.19s
+[E3 20/80] XGBoost pca_95  seed=2025 | nPC=19 cumVar=0.950 | test PR-AUC=0.298 F1=0.365 | fit=0.18s
+[E3 21/80] 逻辑回归 pca_10  seed=  42 | nPC=10 cumVar=0.844 | test PR-AUC=0.277 F1=0.368 | fit=0.01s
+[E3 22/80] 逻辑回归 pca_10  seed=2024 | nPC=10 cumVar=0.844 | test PR-AUC=0.277 F1=0.368 | fit=0.01s
+[E3 23/80] 逻辑回归 pca_10  seed=   7 | nPC=10 cumVar=0.844 | test PR-AUC=0.277 F1=0.368 | fit=0.01s
+[E3 24/80] 逻辑回归 pca_10  seed= 123 | nPC=10 cumVar=0.844 | test PR-AUC=0.277 F1=0.368 | fit=0.01s
+[E3 25/80] 逻辑回归 pca_10  seed=2025 | nPC=10 cumVar=0.844 | test PR-AUC=0.277 F1=0.368 | fit=0.01s
+[E3 26/80] 随机森林 pca_10  seed=  42 | nPC=10 cumVar=0.844 | test PR-AUC=0.305 F1=0.311 | fit=0.79s
+[E3 27/80] 随机森林 pca_10  seed=2024 | nPC=10 cumVar=0.844 | test PR-AUC=0.303 F1=0.342 | fit=0.74s
+[E3 28/80] 随机森林 pca_10  seed=   7 | nPC=10 cumVar=0.844 | test PR-AUC=0.303 F1=0.354 | fit=0.75s
+[E3 29/80] 随机森林 pca_10  seed= 123 | nPC=10 cumVar=0.844 | test PR-AUC=0.306 F1=0.323 | fit=0.76s
+[E3 30/80] 随机森林 pca_10  seed=2025 | nPC=10 cumVar=0.844 | test PR-AUC=0.302 F1=0.341 | fit=0.70s
+[E3 31/80] SVM  pca_10  seed=  42 | nPC=10 cumVar=0.844 | test PR-AUC=0.252 F1=0.335 | fit=3.38s
+[E3 32/80] SVM  pca_10  seed=2024 | nPC=10 cumVar=0.844 | test PR-AUC=0.252 F1=0.335 | fit=3.51s
+[E3 33/80] SVM  pca_10  seed=   7 | nPC=10 cumVar=0.844 | test PR-AUC=0.252 F1=0.327 | fit=3.53s
+[E3 34/80] SVM  pca_10  seed= 123 | nPC=10 cumVar=0.844 | test PR-AUC=0.252 F1=0.335 | fit=3.51s
+[E3 35/80] SVM  pca_10  seed=2025 | nPC=10 cumVar=0.844 | test PR-AUC=0.252 F1=0.329 | fit=3.52s
+[E3 36/80] XGBoost pca_10  seed=  42 | nPC=10 cumVar=0.844 | test PR-AUC=0.283 F1=0.352 | fit=0.16s
+[E3 37/80] XGBoost pca_10  seed=2024 | nPC=10 cumVar=0.844 | test PR-AUC=0.299 F1=0.286 | fit=0.15s
+[E3 38/80] XGBoost pca_10  seed=   7 | nPC=10 cumVar=0.844 | test PR-AUC=0.296 F1=0.360 | fit=0.16s
+[E3 39/80] XGBoost pca_10  seed= 123 | nPC=10 cumVar=0.844 | test PR-AUC=0.282 F1=0.334 | fit=0.14s
+[E3 40/80] XGBoost pca_10  seed=2025 | nPC=10 cumVar=0.844 | test PR-AUC=0.284 F1=0.345 | fit=0.15s
+[E3 41/80] 逻辑回归 pca_20  seed=  42 | nPC=20 cumVar=0.957 | test PR-AUC=0.334 F1=0.408 | fit=0.02s
+[E3 42/80] 逻辑回归 pca_20  seed=2024 | nPC=20 cumVar=0.957 | test PR-AUC=0.334 F1=0.408 | fit=0.02s
+[E3 43/80] 逻辑回归 pca_20  seed=   7 | nPC=20 cumVar=0.957 | test PR-AUC=0.334 F1=0.408 | fit=0.02s
+[E3 44/80] 逻辑回归 pca_20  seed= 123 | nPC=20 cumVar=0.957 | test PR-AUC=0.334 F1=0.408 | fit=0.02s
+[E3 45/80] 逻辑回归 pca_20  seed=2025 | nPC=20 cumVar=0.957 | test PR-AUC=0.334 F1=0.408 | fit=0.02s
+[E3 46/80] 随机森林 pca_20  seed=  42 | nPC=20 cumVar=0.957 | test PR-AUC=0.355 F1=0.360 | fit=0.80s
+[E3 47/80] 随机森林 pca_20  seed=2024 | nPC=20 cumVar=0.957 | test PR-AUC=0.336 F1=0.377 | fit=0.76s
+[E3 48/80] 随机森林 pca_20  seed=   7 | nPC=20 cumVar=0.957 | test PR-AUC=0.359 F1=0.378 | fit=0.77s
+[E3 49/80] 随机森林 pca_20  seed= 123 | nPC=20 cumVar=0.957 | test PR-AUC=0.347 F1=0.389 | fit=0.78s
+[E3 50/80] 随机森林 pca_20  seed=2025 | nPC=20 cumVar=0.957 | test PR-AUC=0.350 F1=0.365 | fit=0.78s
+[E3 51/80] SVM  pca_20  seed=  42 | nPC=20 cumVar=0.957 | test PR-AUC=0.264 F1=0.389 | fit=3.44s
+[E3 52/80] SVM  pca_20  seed=2024 | nPC=20 cumVar=0.957 | test PR-AUC=0.264 F1=0.389 | fit=3.53s
+[E3 53/80] SVM  pca_20  seed=   7 | nPC=20 cumVar=0.957 | test PR-AUC=0.264 F1=0.375 | fit=3.45s
+[E3 54/80] SVM  pca_20  seed= 123 | nPC=20 cumVar=0.957 | test PR-AUC=0.263 F1=0.389 | fit=3.52s
+[E3 55/80] SVM  pca_20  seed=2025 | nPC=20 cumVar=0.957 | test PR-AUC=0.264 F1=0.389 | fit=3.46s
+[E3 56/80] XGBoost pca_20  seed=  42 | nPC=20 cumVar=0.957 | test PR-AUC=0.295 F1=0.364 | fit=0.20s
+[E3 57/80] XGBoost pca_20  seed=2024 | nPC=20 cumVar=0.957 | test PR-AUC=0.293 F1=0.355 | fit=0.19s
+[E3 58/80] XGBoost pca_20  seed=   7 | nPC=20 cumVar=0.957 | test PR-AUC=0.298 F1=0.371 | fit=0.19s
+[E3 59/80] XGBoost pca_20  seed= 123 | nPC=20 cumVar=0.957 | test PR-AUC=0.287 F1=0.360 | fit=0.20s
+[E3 60/80] XGBoost pca_20  seed=2025 | nPC=20 cumVar=0.957 | test PR-AUC=0.309 F1=0.361 | fit=0.19s
+[E3 61/80] 逻辑回归 pca_30  seed=  42 | nPC=30 cumVar=0.992 | test PR-AUC=0.335 F1=0.384 | fit=0.03s
+[E3 62/80] 逻辑回归 pca_30  seed=2024 | nPC=30 cumVar=0.992 | test PR-AUC=0.335 F1=0.384 | fit=0.03s
+[E3 63/80] 逻辑回归 pca_30  seed=   7 | nPC=30 cumVar=0.992 | test PR-AUC=0.335 F1=0.384 | fit=0.03s
+[E3 64/80] 逻辑回归 pca_30  seed= 123 | nPC=30 cumVar=0.992 | test PR-AUC=0.335 F1=0.384 | fit=0.03s
+[E3 65/80] 逻辑回归 pca_30  seed=2025 | nPC=30 cumVar=0.992 | test PR-AUC=0.335 F1=0.384 | fit=0.03s
+[E3 66/80] 随机森林 pca_30  seed=  42 | nPC=30 cumVar=0.992 | test PR-AUC=0.353 F1=0.390 | fit=0.80s
+[E3 67/80] 随机森林 pca_30  seed=2024 | nPC=30 cumVar=0.992 | test PR-AUC=0.352 F1=0.387 | fit=0.80s
+[E3 68/80] 随机森林 pca_30  seed=   7 | nPC=30 cumVar=0.992 | test PR-AUC=0.353 F1=0.381 | fit=0.81s
+[E3 69/80] 随机森林 pca_30  seed= 123 | nPC=30 cumVar=0.992 | test PR-AUC=0.362 F1=0.385 | fit=0.81s
+[E3 70/80] 随机森林 pca_30  seed=2025 | nPC=30 cumVar=0.992 | test PR-AUC=0.337 F1=0.411 | fit=0.82s
+[E3 71/80] SVM  pca_30  seed=  42 | nPC=30 cumVar=0.992 | test PR-AUC=0.268 F1=0.362 | fit=3.97s
+[E3 72/80] SVM  pca_30  seed=2024 | nPC=30 cumVar=0.992 | test PR-AUC=0.268 F1=0.363 | fit=3.95s
+[E3 73/80] SVM  pca_30  seed=   7 | nPC=30 cumVar=0.992 | test PR-AUC=0.269 F1=0.363 | fit=4.00s
+[E3 74/80] SVM  pca_30  seed= 123 | nPC=30 cumVar=0.992 | test PR-AUC=0.269 F1=0.361 | fit=3.99s
+[E3 75/80] SVM  pca_30  seed=2025 | nPC=30 cumVar=0.992 | test PR-AUC=0.268 F1=0.363 | fit=3.98s
+[E3 76/80] XGBoost pca_30  seed=  42 | nPC=30 cumVar=0.992 | test PR-AUC=0.313 F1=0.372 | fit=0.21s
+[E3 77/80] XGBoost pca_30  seed=2024 | nPC=30 cumVar=0.992 | test PR-AUC=0.315 F1=0.355 | fit=0.22s
+[E3 78/80] XGBoost pca_30  seed=   7 | nPC=30 cumVar=0.992 | test PR-AUC=0.315 F1=0.371 | fit=0.22s
+[E3 79/80] XGBoost pca_30  seed= 123 | nPC=30 cumVar=0.992 | test PR-AUC=0.320 F1=0.391 | fit=0.23s
+[E3 80/80] XGBoost pca_30  seed=2025 | nPC=30 cumVar=0.992 | test PR-AUC=0.315 F1=0.382 | fit=0.29s
+
+E3 测试集 PR-AUC（均值）:
+pca_setting           none  pca_10  pca_20  pca_30  pca_95
+model                                                     
+logistic_regression  0.319   0.277   0.334   0.335   0.336
+random_forest        0.294   0.304   0.349   0.351   0.336
+svm                  0.267   0.252   0.264   0.268   0.264
+xgboost              0.312   0.289   0.296   0.316   0.295
+E3 用时 144.9s，共 80 次 PCA 拟合 + 复用 E1 无 PCA 对照。
+==============================================================================
+E4 类别不平衡：无权重 / balanced / 过采样 / 验证集阈值
+==============================================================================
+[E4 01/100] 逻辑回归 none_0.5         seed=  42 | thr=0.50 test PR-AUC=0.327 F1=0.164 Recall=0.099 | fit=0.04s
+[E4 02/100] 逻辑回归 none_0.5         seed=2024 | thr=0.50 test PR-AUC=0.327 F1=0.164 Recall=0.099 | fit=0.04s
+[E4 03/100] 逻辑回归 none_0.5         seed=   7 | thr=0.50 test PR-AUC=0.327 F1=0.164 Recall=0.099 | fit=0.04s
+[E4 04/100] 逻辑回归 none_0.5         seed= 123 | thr=0.50 test PR-AUC=0.327 F1=0.164 Recall=0.099 | fit=0.04s
+[E4 05/100] 逻辑回归 none_0.5         seed=2025 | thr=0.50 test PR-AUC=0.327 F1=0.164 Recall=0.099 | fit=0.04s
+[E4 06/100] 随机森林 none_0.5         seed=  42 | thr=0.50 test PR-AUC=0.282 F1=0.088 Recall=0.050 | fit=0.56s
+[E4 07/100] 随机森林 none_0.5         seed=2024 | thr=0.50 test PR-AUC=0.292 F1=0.107 Recall=0.059 | fit=0.55s
+[E4 08/100] 随机森林 none_0.5         seed=   7 | thr=0.50 test PR-AUC=0.284 F1=0.107 Recall=0.059 | fit=0.55s
+[E4 09/100] 随机森林 none_0.5         seed= 123 | thr=0.50 test PR-AUC=0.304 F1=0.137 Recall=0.079 | fit=0.56s
+[E4 10/100] 随机森林 none_0.5         seed=2025 | thr=0.50 test PR-AUC=0.291 F1=0.121 Recall=0.069 | fit=0.53s
+[E4 11/100] SVM  none_0.5         seed=  42 | thr=0.50 test PR-AUC=0.258 F1=0.149 Recall=0.089 | fit=2.19s
+[E4 12/100] SVM  none_0.5         seed=2024 | thr=0.50 test PR-AUC=0.258 F1=0.133 Recall=0.079 | fit=2.13s
+[E4 13/100] SVM  none_0.5         seed=   7 | thr=0.50 test PR-AUC=0.258 F1=0.160 Recall=0.099 | fit=2.15s
+[E4 14/100] SVM  none_0.5         seed= 123 | thr=0.50 test PR-AUC=0.258 F1=0.133 Recall=0.079 | fit=2.16s
+[E4 15/100] SVM  none_0.5         seed=2025 | thr=0.50 test PR-AUC=0.258 F1=0.149 Recall=0.089 | fit=2.22s
+[E4 16/100] XGBoost none_0.5         seed=  42 | thr=0.50 test PR-AUC=0.320 F1=0.153 Recall=0.099 | fit=0.29s
+[E4 17/100] XGBoost none_0.5         seed=2024 | thr=0.50 test PR-AUC=0.331 F1=0.187 Recall=0.129 | fit=0.28s
+[E4 18/100] XGBoost none_0.5         seed=   7 | thr=0.50 test PR-AUC=0.326 F1=0.203 Recall=0.139 | fit=0.44s
+[E4 19/100] XGBoost none_0.5         seed= 123 | thr=0.50 test PR-AUC=0.324 F1=0.171 Recall=0.119 | fit=0.38s
+[E4 20/100] XGBoost none_0.5         seed=2025 | thr=0.50 test PR-AUC=0.318 F1=0.176 Recall=0.119 | fit=0.28s
+[E4 21/100] 逻辑回归 balanced_0.5     seed=  42 | thr=0.50 test PR-AUC=0.319 F1=0.321 Recall=0.871 | fit=0.08s
+[E4 22/100] 逻辑回归 balanced_0.5     seed=2024 | thr=0.50 test PR-AUC=0.319 F1=0.321 Recall=0.871 | fit=0.06s
+[E4 23/100] 逻辑回归 balanced_0.5     seed=   7 | thr=0.50 test PR-AUC=0.319 F1=0.321 Recall=0.871 | fit=0.06s
+[E4 24/100] 逻辑回归 balanced_0.5     seed= 123 | thr=0.50 test PR-AUC=0.319 F1=0.321 Recall=0.871 | fit=0.06s
+[E4 25/100] 逻辑回归 balanced_0.5     seed=2025 | thr=0.50 test PR-AUC=0.319 F1=0.321 Recall=0.871 | fit=0.07s
+[E4 26/100] 随机森林 balanced_0.5     seed=  42 | thr=0.50 test PR-AUC=0.301 F1=0.328 Recall=0.287 | fit=0.75s
+[E4 27/100] 随机森林 balanced_0.5     seed=2024 | thr=0.50 test PR-AUC=0.279 F1=0.297 Recall=0.257 | fit=0.77s
+[E4 28/100] 随机森林 balanced_0.5     seed=   7 | thr=0.50 test PR-AUC=0.291 F1=0.286 Recall=0.248 | fit=0.80s
+[E4 29/100] 随机森林 balanced_0.5     seed= 123 | thr=0.50 test PR-AUC=0.304 F1=0.309 Recall=0.267 | fit=0.78s
+[E4 30/100] 随机森林 balanced_0.5     seed=2025 | thr=0.50 test PR-AUC=0.293 F1=0.289 Recall=0.257 | fit=0.78s
+[E4 31/100] SVM  balanced_0.5     seed=  42 | thr=0.50 test PR-AUC=0.267 F1=0.053 Recall=0.030 | fit=4.34s
+[E4 32/100] SVM  balanced_0.5     seed=2024 | thr=0.50 test PR-AUC=0.267 F1=0.053 Recall=0.030 | fit=4.33s
+[E4 33/100] SVM  balanced_0.5     seed=   7 | thr=0.50 test PR-AUC=0.267 F1=0.053 Recall=0.030 | fit=4.23s
+[E4 34/100] SVM  balanced_0.5     seed= 123 | thr=0.50 test PR-AUC=0.267 F1=0.053 Recall=0.030 | fit=4.33s
+[E4 35/100] SVM  balanced_0.5     seed=2025 | thr=0.50 test PR-AUC=0.267 F1=0.053 Recall=0.030 | fit=4.29s
+[E4 36/100] XGBoost balanced_0.5     seed=  42 | thr=0.50 test PR-AUC=0.313 F1=0.382 Recall=0.594 | fit=0.26s
+[E4 37/100] XGBoost balanced_0.5     seed=2024 | thr=0.50 test PR-AUC=0.305 F1=0.384 Recall=0.584 | fit=0.25s
+[E4 38/100] XGBoost balanced_0.5     seed=   7 | thr=0.50 test PR-AUC=0.328 F1=0.387 Recall=0.604 | fit=0.26s
+[E4 39/100] XGBoost balanced_0.5     seed= 123 | thr=0.50 test PR-AUC=0.309 F1=0.375 Recall=0.574 | fit=0.26s
+[E4 40/100] XGBoost balanced_0.5     seed=2025 | thr=0.50 test PR-AUC=0.309 F1=0.388 Recall=0.574 | fit=0.26s
+[E4 41/100] 逻辑回归 balanced_val_f1  seed=  42 | thr=0.84 test PR-AUC=0.319 F1=0.384 Recall=0.465 | fit=0.08s
+[E4 42/100] 逻辑回归 balanced_val_f1  seed=2024 | thr=0.84 test PR-AUC=0.319 F1=0.384 Recall=0.465 | fit=0.06s
+[E4 43/100] 逻辑回归 balanced_val_f1  seed=   7 | thr=0.84 test PR-AUC=0.319 F1=0.384 Recall=0.465 | fit=0.06s
+[E4 44/100] 逻辑回归 balanced_val_f1  seed= 123 | thr=0.84 test PR-AUC=0.319 F1=0.384 Recall=0.465 | fit=0.06s
+[E4 45/100] 逻辑回归 balanced_val_f1  seed=2025 | thr=0.84 test PR-AUC=0.319 F1=0.384 Recall=0.465 | fit=0.07s
+[E4 46/100] 随机森林 balanced_val_f1  seed=  42 | thr=0.30 test PR-AUC=0.301 F1=0.371 Recall=0.535 | fit=0.82s
+[E4 47/100] 随机森林 balanced_val_f1  seed=2024 | thr=0.28 test PR-AUC=0.279 F1=0.364 Recall=0.554 | fit=0.78s
+[E4 48/100] 随机森林 balanced_val_f1  seed=   7 | thr=0.26 test PR-AUC=0.291 F1=0.377 Recall=0.604 | fit=0.78s
+[E4 49/100] 随机森林 balanced_val_f1  seed= 123 | thr=0.36 test PR-AUC=0.304 F1=0.387 Recall=0.465 | fit=0.78s
+[E4 50/100] 随机森林 balanced_val_f1  seed=2025 | thr=0.27 test PR-AUC=0.293 F1=0.372 Recall=0.574 | fit=0.84s
+[E4 51/100] SVM  balanced_val_f1  seed=  42 | thr=0.13 test PR-AUC=0.267 F1=0.364 Recall=0.624 | fit=4.33s
+[E4 52/100] SVM  balanced_val_f1  seed=2024 | thr=0.13 test PR-AUC=0.267 F1=0.364 Recall=0.624 | fit=4.46s
+[E4 53/100] SVM  balanced_val_f1  seed=   7 | thr=0.13 test PR-AUC=0.267 F1=0.364 Recall=0.624 | fit=4.40s
+[E4 54/100] SVM  balanced_val_f1  seed= 123 | thr=0.13 test PR-AUC=0.267 F1=0.361 Recall=0.624 | fit=4.40s
+[E4 55/100] SVM  balanced_val_f1  seed=2025 | thr=0.13 test PR-AUC=0.267 F1=0.364 Recall=0.624 | fit=4.41s
+[E4 56/100] XGBoost balanced_val_f1  seed=  42 | thr=0.66 test PR-AUC=0.313 F1=0.395 Recall=0.465 | fit=0.28s
+[E4 57/100] XGBoost balanced_val_f1  seed=2024 | thr=0.61 test PR-AUC=0.305 F1=0.386 Recall=0.505 | fit=0.29s
+[E4 58/100] XGBoost balanced_val_f1  seed=   7 | thr=0.55 test PR-AUC=0.328 F1=0.412 Recall=0.604 | fit=0.29s
+[E4 59/100] XGBoost balanced_val_f1  seed= 123 | thr=0.55 test PR-AUC=0.309 F1=0.384 Recall=0.564 | fit=0.41s
+[E4 60/100] XGBoost balanced_val_f1  seed=2025 | thr=0.46 test PR-AUC=0.309 F1=0.379 Recall=0.594 | fit=0.27s
+[E4 61/100] 逻辑回归 oversample_0.5   seed=  42 | thr=0.50 test PR-AUC=0.324 F1=0.323 Recall=0.871 | fit=0.15s
+[E4 62/100] 逻辑回归 oversample_0.5   seed=2024 | thr=0.50 test PR-AUC=0.319 F1=0.322 Recall=0.861 | fit=0.14s
+[E4 63/100] 逻辑回归 oversample_0.5   seed=   7 | thr=0.50 test PR-AUC=0.303 F1=0.317 Recall=0.871 | fit=0.13s
+[E4 64/100] 逻辑回归 oversample_0.5   seed= 123 | thr=0.50 test PR-AUC=0.318 F1=0.324 Recall=0.871 | fit=0.12s
+[E4 65/100] 逻辑回归 oversample_0.5   seed=2025 | thr=0.50 test PR-AUC=0.320 F1=0.327 Recall=0.871 | fit=0.14s
+[E4 66/100] 随机森林 oversample_0.5   seed=  42 | thr=0.50 test PR-AUC=0.294 F1=0.292 Recall=0.267 | fit=0.74s
+[E4 67/100] 随机森林 oversample_0.5   seed=2024 | thr=0.50 test PR-AUC=0.289 F1=0.309 Recall=0.287 | fit=0.75s
+[E4 68/100] 随机森林 oversample_0.5   seed=   7 | thr=0.50 test PR-AUC=0.295 F1=0.321 Recall=0.297 | fit=0.74s
+[E4 69/100] 随机森林 oversample_0.5   seed= 123 | thr=0.50 test PR-AUC=0.310 F1=0.332 Recall=0.317 | fit=0.74s
+[E4 70/100] 随机森林 oversample_0.5   seed=2025 | thr=0.50 test PR-AUC=0.281 F1=0.353 Recall=0.327 | fit=0.75s
+[E4 71/100] SVM  oversample_0.5   seed=  42 | thr=0.50 test PR-AUC=0.259 F1=0.346 Recall=0.644 | fit=15.88s
+[E4 72/100] SVM  oversample_0.5   seed=2024 | thr=0.50 test PR-AUC=0.264 F1=0.359 Recall=0.663 | fit=15.99s
+[E4 73/100] SVM  oversample_0.5   seed=   7 | thr=0.50 test PR-AUC=0.263 F1=0.354 Recall=0.634 | fit=15.88s
+[E4 74/100] SVM  oversample_0.5   seed= 123 | thr=0.50 test PR-AUC=0.262 F1=0.348 Recall=0.634 | fit=15.82s
+[E4 75/100] SVM  oversample_0.5   seed=2025 | thr=0.50 test PR-AUC=0.257 F1=0.352 Recall=0.634 | fit=16.20s
+[E4 76/100] XGBoost oversample_0.5   seed=  42 | thr=0.50 test PR-AUC=0.308 F1=0.375 Recall=0.564 | fit=0.36s
+[E4 77/100] XGBoost oversample_0.5   seed=2024 | thr=0.50 test PR-AUC=0.281 F1=0.380 Recall=0.564 | fit=0.50s
+[E4 78/100] XGBoost oversample_0.5   seed=   7 | thr=0.50 test PR-AUC=0.302 F1=0.393 Recall=0.594 | fit=0.45s
+[E4 79/100] XGBoost oversample_0.5   seed= 123 | thr=0.50 test PR-AUC=0.300 F1=0.389 Recall=0.584 | fit=0.35s
+[E4 80/100] XGBoost oversample_0.5   seed=2025 | thr=0.50 test PR-AUC=0.309 F1=0.392 Recall=0.584 | fit=0.34s
+[E4 81/100] 逻辑回归 oversample_val_f1 seed=  42 | thr=0.78 test PR-AUC=0.324 F1=0.377 Recall=0.554 | fit=0.21s
+[E4 82/100] 逻辑回归 oversample_val_f1 seed=2024 | thr=0.81 test PR-AUC=0.319 F1=0.391 Recall=0.515 | fit=0.13s
+[E4 83/100] 逻辑回归 oversample_val_f1 seed=   7 | thr=0.77 test PR-AUC=0.303 F1=0.375 Recall=0.564 | fit=0.16s
+[E4 84/100] 逻辑回归 oversample_val_f1 seed= 123 | thr=0.77 test PR-AUC=0.318 F1=0.391 Recall=0.594 | fit=0.12s
+[E4 85/100] 逻辑回归 oversample_val_f1 seed=2025 | thr=0.79 test PR-AUC=0.320 F1=0.380 Recall=0.535 | fit=0.15s
+[E4 86/100] 随机森林 oversample_val_f1 seed=  42 | thr=0.31 test PR-AUC=0.294 F1=0.377 Recall=0.554 | fit=0.72s
+[E4 87/100] 随机森林 oversample_val_f1 seed=2024 | thr=0.30 test PR-AUC=0.289 F1=0.382 Recall=0.574 | fit=0.78s
+[E4 88/100] 随机森林 oversample_val_f1 seed=   7 | thr=0.29 test PR-AUC=0.295 F1=0.364 Recall=0.564 | fit=0.74s
+[E4 89/100] 随机森林 oversample_val_f1 seed= 123 | thr=0.25 test PR-AUC=0.310 F1=0.343 Recall=0.624 | fit=0.77s
+[E4 90/100] 随机森林 oversample_val_f1 seed=2025 | thr=0.43 test PR-AUC=0.281 F1=0.378 Recall=0.416 | fit=0.73s
+[E4 91/100] SVM  oversample_val_f1 seed=  42 | thr=0.50 test PR-AUC=0.259 F1=0.346 Recall=0.644 | fit=16.49s
+[E4 92/100] SVM  oversample_val_f1 seed=2024 | thr=0.50 test PR-AUC=0.264 F1=0.359 Recall=0.663 | fit=16.20s
+[E4 93/100] SVM  oversample_val_f1 seed=   7 | thr=0.62 test PR-AUC=0.263 F1=0.359 Recall=0.574 | fit=16.42s
+[E4 94/100] SVM  oversample_val_f1 seed= 123 | thr=0.47 test PR-AUC=0.262 F1=0.352 Recall=0.663 | fit=15.93s
+[E4 95/100] SVM  oversample_val_f1 seed=2025 | thr=0.51 test PR-AUC=0.257 F1=0.348 Recall=0.624 | fit=15.91s
+[E4 96/100] XGBoost oversample_val_f1 seed=  42 | thr=0.43 test PR-AUC=0.308 F1=0.388 Recall=0.634 | fit=0.37s
+[E4 97/100] XGBoost oversample_val_f1 seed=2024 | thr=0.66 test PR-AUC=0.281 F1=0.345 Recall=0.386 | fit=0.50s
+[E4 98/100] XGBoost oversample_val_f1 seed=   7 | thr=0.71 test PR-AUC=0.302 F1=0.350 Recall=0.356 | fit=0.35s
+[E4 99/100] XGBoost oversample_val_f1 seed= 123 | thr=0.67 test PR-AUC=0.300 F1=0.389 Recall=0.436 | fit=0.35s
+[E4 100/100] XGBoost oversample_val_f1 seed=2025 | thr=0.39 test PR-AUC=0.309 F1=0.382 Recall=0.673 | fit=0.34s
+一致性检查: E4 balanced_val_f1 vs E1 F3 测试 PR-AUC 最大差 = 5.55e-17
+
+E4 测试集 F1（均值）:
+strategy             none_0.5  balanced_0.5  balanced_val_f1  oversample_0.5  oversample_val_f1
+model                                                                                          
+logistic_regression     0.164         0.321            0.384           0.323              0.383
+random_forest           0.112         0.302            0.374           0.321              0.369
+svm                     0.145         0.053            0.364           0.352              0.353
+xgboost                 0.178         0.383            0.391           0.386              0.371
+
+E4 测试集 PR-AUC（均值）:
+strategy             none_0.5  balanced_0.5  balanced_val_f1  oversample_0.5  oversample_val_f1
+model                                                                                          
+logistic_regression     0.327         0.319            0.319           0.317              0.317
+random_forest           0.291         0.294            0.294           0.294              0.294
+svm                     0.258         0.267            0.267           0.261              0.261
+xgboost                 0.324         0.312            0.312           0.300              0.300
+E4 用时 314.3s，共 100 次拟合。
+==============================================================================
+E5 标签阈值敏感性：q90 / q95 / q99（训练期阈值，重新训练）
+==============================================================================
+[E5 01/60] q90 逻辑回归 seed=  42 | thr=0.76 val PR-AUC=0.499 test PR-AUC=0.447 F1=0.444 | fit=0.06s
+[E5 02/60] q90 逻辑回归 seed=2024 | thr=0.76 val PR-AUC=0.499 test PR-AUC=0.447 F1=0.444 | fit=0.06s
+[E5 03/60] q90 逻辑回归 seed=   7 | thr=0.76 val PR-AUC=0.499 test PR-AUC=0.447 F1=0.444 | fit=0.06s
+[E5 04/60] q90 逻辑回归 seed= 123 | thr=0.76 val PR-AUC=0.499 test PR-AUC=0.447 F1=0.444 | fit=0.07s
+[E5 05/60] q90 逻辑回归 seed=2025 | thr=0.76 val PR-AUC=0.499 test PR-AUC=0.447 F1=0.444 | fit=0.06s
+[E5 06/60] q90 随机森林 seed=  42 | thr=0.31 val PR-AUC=0.478 test PR-AUC=0.422 F1=0.430 | fit=0.80s
+[E5 07/60] q90 随机森林 seed=2024 | thr=0.28 val PR-AUC=0.469 test PR-AUC=0.425 F1=0.430 | fit=0.82s
+[E5 08/60] q90 随机森林 seed=   7 | thr=0.34 val PR-AUC=0.477 test PR-AUC=0.427 F1=0.439 | fit=0.84s
+[E5 09/60] q90 随机森林 seed= 123 | thr=0.34 val PR-AUC=0.478 test PR-AUC=0.424 F1=0.439 | fit=0.78s
+[E5 10/60] q90 随机森林 seed=2025 | thr=0.33 val PR-AUC=0.477 test PR-AUC=0.421 F1=0.438 | fit=0.84s
+[E5 11/60] q90 SVM  seed=  42 | thr=0.15 val PR-AUC=0.416 test PR-AUC=0.354 F1=0.410 | fit=5.83s
+[E5 12/60] q90 SVM  seed=2024 | thr=0.14 val PR-AUC=0.417 test PR-AUC=0.354 F1=0.404 | fit=5.85s
+[E5 13/60] q90 SVM  seed=   7 | thr=0.15 val PR-AUC=0.417 test PR-AUC=0.354 F1=0.407 | fit=5.82s
+[E5 14/60] q90 SVM  seed= 123 | thr=0.15 val PR-AUC=0.417 test PR-AUC=0.354 F1=0.407 | fit=5.58s
+[E5 15/60] q90 SVM  seed=2025 | thr=0.14 val PR-AUC=0.417 test PR-AUC=0.354 F1=0.404 | fit=6.61s
+[E5 16/60] q90 XGBoost seed=  42 | thr=0.46 val PR-AUC=0.467 test PR-AUC=0.466 F1=0.445 | fit=1.32s
+[E5 17/60] q90 XGBoost seed=2024 | thr=0.46 val PR-AUC=0.466 test PR-AUC=0.465 F1=0.455 | fit=0.45s
+[E5 18/60] q90 XGBoost seed=   7 | thr=0.42 val PR-AUC=0.452 test PR-AUC=0.465 F1=0.442 | fit=0.29s
+[E5 19/60] q90 XGBoost seed= 123 | thr=0.34 val PR-AUC=0.457 test PR-AUC=0.455 F1=0.430 | fit=0.29s
+[E5 20/60] q90 XGBoost seed=2025 | thr=0.48 val PR-AUC=0.452 test PR-AUC=0.455 F1=0.466 | fit=0.31s
+[E5 21/60] q95 逻辑回归 seed=  42 | thr=0.84 val PR-AUC=0.347 test PR-AUC=0.319 F1=0.384 | fit=0.06s
+[E5 22/60] q95 逻辑回归 seed=2024 | thr=0.84 val PR-AUC=0.347 test PR-AUC=0.319 F1=0.384 | fit=0.07s
+[E5 23/60] q95 逻辑回归 seed=   7 | thr=0.84 val PR-AUC=0.347 test PR-AUC=0.319 F1=0.384 | fit=0.06s
+[E5 24/60] q95 逻辑回归 seed= 123 | thr=0.84 val PR-AUC=0.347 test PR-AUC=0.319 F1=0.384 | fit=0.06s
+[E5 25/60] q95 逻辑回归 seed=2025 | thr=0.84 val PR-AUC=0.347 test PR-AUC=0.319 F1=0.384 | fit=0.10s
+[E5 26/60] q95 随机森林 seed=  42 | thr=0.30 val PR-AUC=0.350 test PR-AUC=0.301 F1=0.371 | fit=0.89s
+[E5 27/60] q95 随机森林 seed=2024 | thr=0.28 val PR-AUC=0.355 test PR-AUC=0.279 F1=0.364 | fit=0.86s
+[E5 28/60] q95 随机森林 seed=   7 | thr=0.26 val PR-AUC=0.354 test PR-AUC=0.291 F1=0.377 | fit=0.82s
+[E5 29/60] q95 随机森林 seed= 123 | thr=0.36 val PR-AUC=0.356 test PR-AUC=0.304 F1=0.387 | fit=0.81s
+[E5 30/60] q95 随机森林 seed=2025 | thr=0.27 val PR-AUC=0.370 test PR-AUC=0.293 F1=0.372 | fit=0.75s
+[E5 31/60] q95 SVM  seed=  42 | thr=0.13 val PR-AUC=0.241 test PR-AUC=0.267 F1=0.364 | fit=4.25s
+[E5 32/60] q95 SVM  seed=2024 | thr=0.13 val PR-AUC=0.241 test PR-AUC=0.267 F1=0.364 | fit=4.51s
+[E5 33/60] q95 SVM  seed=   7 | thr=0.13 val PR-AUC=0.241 test PR-AUC=0.267 F1=0.364 | fit=4.32s
+[E5 34/60] q95 SVM  seed= 123 | thr=0.13 val PR-AUC=0.241 test PR-AUC=0.267 F1=0.361 | fit=4.19s
+[E5 35/60] q95 SVM  seed=2025 | thr=0.13 val PR-AUC=0.241 test PR-AUC=0.267 F1=0.364 | fit=4.29s
+[E5 36/60] q95 XGBoost seed=  42 | thr=0.66 val PR-AUC=0.335 test PR-AUC=0.313 F1=0.395 | fit=0.43s
+[E5 37/60] q95 XGBoost seed=2024 | thr=0.61 val PR-AUC=0.329 test PR-AUC=0.305 F1=0.386 | fit=0.42s
+[E5 38/60] q95 XGBoost seed=   7 | thr=0.55 val PR-AUC=0.339 test PR-AUC=0.328 F1=0.412 | fit=0.40s
+[E5 39/60] q95 XGBoost seed= 123 | thr=0.55 val PR-AUC=0.350 test PR-AUC=0.309 F1=0.384 | fit=0.44s
+[E5 40/60] q95 XGBoost seed=2025 | thr=0.46 val PR-AUC=0.328 test PR-AUC=0.309 F1=0.379 | fit=0.39s
+[E5 41/60] q99 逻辑回归 seed=  42 | thr=0.58 val PR-AUC=0.095 test PR-AUC=0.101 F1=0.124 | fit=0.06s
+[E5 42/60] q99 逻辑回归 seed=2024 | thr=0.58 val PR-AUC=0.095 test PR-AUC=0.101 F1=0.124 | fit=0.07s
+[E5 43/60] q99 逻辑回归 seed=   7 | thr=0.58 val PR-AUC=0.095 test PR-AUC=0.101 F1=0.124 | fit=0.07s
+[E5 44/60] q99 逻辑回归 seed= 123 | thr=0.58 val PR-AUC=0.095 test PR-AUC=0.101 F1=0.124 | fit=0.07s
+[E5 45/60] q99 逻辑回归 seed=2025 | thr=0.58 val PR-AUC=0.095 test PR-AUC=0.101 F1=0.124 | fit=0.07s
+[E5 46/60] q99 随机森林 seed=  42 | thr=0.24 val PR-AUC=0.143 test PR-AUC=0.116 F1=0.116 | fit=0.66s
+[E5 47/60] q99 随机森林 seed=2024 | thr=0.42 val PR-AUC=0.131 test PR-AUC=0.114 F1=0.105 | fit=0.60s
+[E5 48/60] q99 随机森林 seed=   7 | thr=0.18 val PR-AUC=0.133 test PR-AUC=0.103 F1=0.151 | fit=0.64s
+[E5 49/60] q99 随机森林 seed= 123 | thr=0.18 val PR-AUC=0.132 test PR-AUC=0.101 F1=0.104 | fit=0.65s
+[E5 50/60] q99 随机森林 seed=2025 | thr=0.21 val PR-AUC=0.151 test PR-AUC=0.116 F1=0.184 | fit=0.67s
+[E5 51/60] q99 SVM  seed=  42 | thr=0.03 val PR-AUC=0.109 test PR-AUC=0.139 F1=0.138 | fit=1.44s
+[E5 52/60] q99 SVM  seed=2024 | thr=0.02 val PR-AUC=0.109 test PR-AUC=0.139 F1=0.126 | fit=1.57s
+[E5 53/60] q99 SVM  seed=   7 | thr=0.02 val PR-AUC=0.109 test PR-AUC=0.139 F1=0.129 | fit=1.50s
+[E5 54/60] q99 SVM  seed= 123 | thr=0.03 val PR-AUC=0.109 test PR-AUC=0.139 F1=0.140 | fit=1.88s
+[E5 55/60] q99 SVM  seed=2025 | thr=0.02 val PR-AUC=0.109 test PR-AUC=0.139 F1=0.126 | fit=1.95s
+[E5 56/60] q99 XGBoost seed=  42 | thr=0.20 val PR-AUC=0.108 test PR-AUC=0.118 F1=0.151 | fit=0.29s
+[E5 57/60] q99 XGBoost seed=2024 | thr=0.35 val PR-AUC=0.108 test PR-AUC=0.122 F1=0.145 | fit=0.29s
+[E5 58/60] q99 XGBoost seed=   7 | thr=0.33 val PR-AUC=0.124 test PR-AUC=0.108 F1=0.174 | fit=0.32s
+[E5 59/60] q99 XGBoost seed= 123 | thr=0.16 val PR-AUC=0.119 test PR-AUC=0.117 F1=0.200 | fit=0.45s
+[E5 60/60] q99 XGBoost seed=2025 | thr=0.20 val PR-AUC=0.125 test PR-AUC=0.109 F1=0.155 | fit=0.46s
+
+E5 测试集 PR-AUC（均值）:
+label_name             q90    q95    q99
+model                                   
+logistic_regression  0.447  0.319  0.101
+random_forest        0.424  0.294  0.110
+svm                  0.354  0.267  0.139
+xgboost              0.461  0.312  0.115
+
+E5 测试集 F1（均值）:
+label_name             q90    q95    q99
+model                                   
+logistic_regression  0.444  0.384  0.124
+random_forest        0.435  0.374  0.132
+svm                  0.406  0.364  0.132
+xgboost              0.447  0.391  0.165
+E5 用时 116.8s，共 60 次拟合。
+==============================================================================
+E6 训练期 4 折扩展窗口时间序列 CV（验证年 2017–2020）
+==============================================================================
+[E6 01/48] fold=1 (2017) 逻辑回归 seed=  42 | val PR-AUC=0.353 ROC-AUC=0.917 F1@0.5=0.313
+[E6 02/48] fold=1 (2017) 逻辑回归 seed=2024 | val PR-AUC=0.353 ROC-AUC=0.917 F1@0.5=0.313
+[E6 03/48] fold=1 (2017) 逻辑回归 seed=   7 | val PR-AUC=0.353 ROC-AUC=0.917 F1@0.5=0.313
+[E6 04/48] fold=1 (2017) 随机森林 seed=  42 | val PR-AUC=0.258 ROC-AUC=0.883 F1@0.5=0.325
+[E6 05/48] fold=1 (2017) 随机森林 seed=2024 | val PR-AUC=0.269 ROC-AUC=0.879 F1@0.5=0.316
+[E6 06/48] fold=1 (2017) 随机森林 seed=   7 | val PR-AUC=0.273 ROC-AUC=0.882 F1@0.5=0.304
+[E6 07/48] fold=1 (2017) SVM  seed=  42 | val PR-AUC=0.331 ROC-AUC=0.879 F1@0.5=0.065
+[E6 08/48] fold=1 (2017) SVM  seed=2024 | val PR-AUC=0.331 ROC-AUC=0.879 F1@0.5=0.063
+[E6 09/48] fold=1 (2017) SVM  seed=   7 | val PR-AUC=0.331 ROC-AUC=0.879 F1@0.5=0.066
+[E6 10/48] fold=1 (2017) XGBoost seed=  42 | val PR-AUC=0.286 ROC-AUC=0.888 F1@0.5=0.348
+[E6 11/48] fold=1 (2017) XGBoost seed=2024 | val PR-AUC=0.279 ROC-AUC=0.895 F1@0.5=0.326
+[E6 12/48] fold=1 (2017) XGBoost seed=   7 | val PR-AUC=0.285 ROC-AUC=0.886 F1@0.5=0.331
+[E6 13/48] fold=2 (2018) 逻辑回归 seed=  42 | val PR-AUC=0.408 ROC-AUC=0.913 F1@0.5=0.295
+[E6 14/48] fold=2 (2018) 逻辑回归 seed=2024 | val PR-AUC=0.408 ROC-AUC=0.913 F1@0.5=0.295
+[E6 15/48] fold=2 (2018) 逻辑回归 seed=   7 | val PR-AUC=0.408 ROC-AUC=0.913 F1@0.5=0.295
+[E6 16/48] fold=2 (2018) 随机森林 seed=  42 | val PR-AUC=0.349 ROC-AUC=0.913 F1@0.5=0.411
+[E6 17/48] fold=2 (2018) 随机森林 seed=2024 | val PR-AUC=0.360 ROC-AUC=0.916 F1@0.5=0.411
+[E6 18/48] fold=2 (2018) 随机森林 seed=   7 | val PR-AUC=0.356 ROC-AUC=0.916 F1@0.5=0.411
+[E6 19/48] fold=2 (2018) SVM  seed=  42 | val PR-AUC=0.268 ROC-AUC=0.904 F1@0.5=0.103
+[E6 20/48] fold=2 (2018) SVM  seed=2024 | val PR-AUC=0.268 ROC-AUC=0.904 F1@0.5=0.103
+[E6 21/48] fold=2 (2018) SVM  seed=   7 | val PR-AUC=0.268 ROC-AUC=0.904 F1@0.5=0.103
+[E6 22/48] fold=2 (2018) XGBoost seed=  42 | val PR-AUC=0.297 ROC-AUC=0.907 F1@0.5=0.400
+[E6 23/48] fold=2 (2018) XGBoost seed=2024 | val PR-AUC=0.319 ROC-AUC=0.906 F1@0.5=0.431
+[E6 24/48] fold=2 (2018) XGBoost seed=   7 | val PR-AUC=0.290 ROC-AUC=0.907 F1@0.5=0.395
+[E6 25/48] fold=3 (2019) 逻辑回归 seed=  42 | val PR-AUC=0.265 ROC-AUC=0.888 F1@0.5=0.251
+[E6 26/48] fold=3 (2019) 逻辑回归 seed=2024 | val PR-AUC=0.265 ROC-AUC=0.888 F1@0.5=0.251
+[E6 27/48] fold=3 (2019) 逻辑回归 seed=   7 | val PR-AUC=0.265 ROC-AUC=0.888 F1@0.5=0.251
+[E6 28/48] fold=3 (2019) 随机森林 seed=  42 | val PR-AUC=0.283 ROC-AUC=0.874 F1@0.5=0.286
+[E6 29/48] fold=3 (2019) 随机森林 seed=2024 | val PR-AUC=0.287 ROC-AUC=0.867 F1@0.5=0.289
+[E6 30/48] fold=3 (2019) 随机森林 seed=   7 | val PR-AUC=0.285 ROC-AUC=0.875 F1@0.5=0.306
+[E6 31/48] fold=3 (2019) SVM  seed=  42 | val PR-AUC=0.287 ROC-AUC=0.872 F1@0.5=0.179
+[E6 32/48] fold=3 (2019) SVM  seed=2024 | val PR-AUC=0.287 ROC-AUC=0.871 F1@0.5=0.179
+[E6 33/48] fold=3 (2019) SVM  seed=   7 | val PR-AUC=0.288 ROC-AUC=0.872 F1@0.5=0.175
+[E6 34/48] fold=3 (2019) XGBoost seed=  42 | val PR-AUC=0.306 ROC-AUC=0.878 F1@0.5=0.331
+[E6 35/48] fold=3 (2019) XGBoost seed=2024 | val PR-AUC=0.310 ROC-AUC=0.874 F1@0.5=0.330
+[E6 36/48] fold=3 (2019) XGBoost seed=   7 | val PR-AUC=0.289 ROC-AUC=0.872 F1@0.5=0.303
+[E6 37/48] fold=4 (2020) 逻辑回归 seed=  42 | val PR-AUC=0.269 ROC-AUC=0.869 F1@0.5=0.273
+[E6 38/48] fold=4 (2020) 逻辑回归 seed=2024 | val PR-AUC=0.269 ROC-AUC=0.869 F1@0.5=0.273
+[E6 39/48] fold=4 (2020) 逻辑回归 seed=   7 | val PR-AUC=0.269 ROC-AUC=0.869 F1@0.5=0.273
+[E6 40/48] fold=4 (2020) 随机森林 seed=  42 | val PR-AUC=0.196 ROC-AUC=0.847 F1@0.5=0.123
+[E6 41/48] fold=4 (2020) 随机森林 seed=2024 | val PR-AUC=0.189 ROC-AUC=0.833 F1@0.5=0.099
+[E6 42/48] fold=4 (2020) 随机森林 seed=   7 | val PR-AUC=0.193 ROC-AUC=0.838 F1@0.5=0.095
+[E6 43/48] fold=4 (2020) SVM  seed=  42 | val PR-AUC=0.211 ROC-AUC=0.855 F1@0.5=0.000
+[E6 44/48] fold=4 (2020) SVM  seed=2024 | val PR-AUC=0.211 ROC-AUC=0.855 F1@0.5=0.000
+[E6 45/48] fold=4 (2020) SVM  seed=   7 | val PR-AUC=0.211 ROC-AUC=0.855 F1@0.5=0.000
+[E6 46/48] fold=4 (2020) XGBoost seed=  42 | val PR-AUC=0.216 ROC-AUC=0.865 F1@0.5=0.286
+[E6 47/48] fold=4 (2020) XGBoost seed=2024 | val PR-AUC=0.223 ROC-AUC=0.870 F1@0.5=0.296
+[E6 48/48] fold=4 (2020) XGBoost seed=   7 | val PR-AUC=0.232 ROC-AUC=0.873 F1@0.5=0.320
+
+E6 扩展窗口 CV 验证集 PR-AUC（均值±标准差）:
+model_label  pr_auc_mean  pr_auc_std  roc_auc_mean  f1_05_mean
+       逻辑回归        0.324       0.063         0.897       0.283
+       随机森林        0.275       0.060         0.877       0.281
+        SVM        0.275       0.045         0.877       0.086
+    XGBoost        0.278       0.035         0.885       0.341
+E6 用时 35.7s，共 48 次拟合。
+==============================================================================
+E7 解释与误差分析：主配置的置换重要性、站点/季节、bootstrap 与稳健性
+==============================================================================
+
+站点/季节分组（主配置，seed=42，测试集）:
+grouping group    n  n_positive  precision  recall    f1  pr_auc
+ station    北京  549          33      0.459   0.515 0.486   0.459
+ station    天津  549          34      0.429   0.618 0.506   0.396
+ station   石家庄  549          34      0.300   0.353 0.324   0.305
+  season    春季  276          11      0.400   0.182 0.250   0.294
+  season    夏季  462          77      0.447   0.597 0.511   0.458
+  season    秋季  546          11      0.111   0.182 0.138   0.093
+  season    冬季  363           2      0.000   0.000 0.000   0.105
+ overall    全部 1647         101      0.397   0.495 0.441   0.375
+
+Bootstrap 95% 置信区间（测试集，1000 次，行重采样）:
+   metric  estimate  ci_low  ci_high
+   pr_auc     0.375   0.290    0.475
+  roc_auc     0.899   0.873    0.921
+       f1     0.441   0.359    0.517
+   recall     0.495   0.390    0.592
+precision     0.397   0.316    0.482
+ accuracy     0.923   0.910    0.935
+
+计算验证集置换重要性（average_precision，n_repeats=10）...
+
+验证集置换重要性 Top 10:
+ rank description_cn  importance_mean  importance_std
+    1        前1日露点温度           0.2396          0.0164
+    2        前1日平均云量           0.1581          0.0185
+    3        前2日平均湿度           0.0639          0.0149
+    4          前2日均温           0.0599          0.0174
+    5          前1日均温           0.0573          0.0257
+    6         前1日降水量           0.0506          0.0080
+    7          前3日气压           0.0474          0.0169
+    8         前1日最低温           0.0331          0.0161
+    9       前1日海平面气压           0.0287          0.0174
+   10        前1日日照时数           0.0273          0.0073
+
+离群稳健性：训练集 1%/99% 分位截断 vs 原始特征...
+原始场景复现 E1 主配置测试 PR-AUC 差异 = 0.00e+00
+             scenario  threshold  test_f1  test_recall  test_pr_auc  fraction_values_clipped
+                  raw       0.87    0.441        0.495        0.375                    0.000
+winsorized_train_1_99       0.82    0.435        0.594        0.337                    0.016
+E7 用时 8.4s。
+
+==============================================================================
+06 全部补充实验完成，用时 777.8s。
+==============================================================================
+------------------------------------------------------------------------------
+[saved] results\feature_selection_comparison.csv
+[saved] results\pca_comparison.csv
+[saved] results\pca_variance.csv
+[saved] results\imbalance_comparison.csv
+[saved] results\threshold_sensitivity.csv
+[saved] results\cv_results.csv
+[saved] results\cv_summary.csv
+[saved] results\feature_importance.csv
+[saved] results\station_season_performance.csv
+[saved] results\bootstrap_ci.csv
+[saved] results\outlier_robustness.csv
+[saved] results\selected_features_top20.csv
+[saved] results\experiment_log.json
+==============================================================================
+[run_all] >>> python src/07_make_figures.py
+[saved] figures/variable_distribution.png
+[saved] figures/extreme_count.png
+[saved] figures/correlation_heatmap.png
+[saved] figures/model_metrics_comparison.png
+[saved] figures/feature_count_performance.png
+[saved] figures/pca_explained_variance.png
+[saved] figures/roc_curve.png
+[saved] figures/pr_curve.png
+[saved] figures/confusion_matrix.png
+[saved] figures/feature_importance.png
+[saved] figures/error_bars.png
+[saved] figures/imbalance_comparison.png
+[saved] figures/threshold_sensitivity.png
+[saved] figures/station_season_performance.png
+[saved] figures/cv_stability.png
+[saved] figures/feature_selection_comparison.png
+[saved] figures/pca_performance.png
+==============================================================================
+完成 17 张图；跳过 0 张 
+==============================================================================
+[run_all] >>> python src/08_make_report.py
+[1/4] 读取结果并组装 HTML ...
+[2/4] 第一遍打印并提取章节页码 ...
+[3/4] 第二遍打印带页码目录 ...
+[4/4] 写入页眉页脚、书签与元数据 ...
+[done] C:\Users\99418\Desktop\机器学习\extreme-rainfall-ml\docs\project_report.pdf | 15 页 | 目录页码 {'sec1': 3, 'sec2': 3, 'sec3': 3, 'sec4': 3, 'sec5': 4, 'sec6': 5, 'sec7': 5, 'sec8': 6, 'sec9': 6, 'sec10': 7, 'sec11': 8, 'sec12': 12, 'sec13': 13, 'sec14': 14, 'sec15': 14, 'sec16': 14}
+[run_all] >>> python src/09_make_run_screenshot.py
+[saved] docs\run_screenshot.png (160 KB, 42 行真实日志节选)
+[saved] docs\run_screenshot.html
+[run_all] >>> python -m pytest -q tests
+................................................                         [100%]
+48 passed in 15.88s
+[run_all] all steps + tests finished in 951.8 s at 2026-12-30T20:38:26+08:00

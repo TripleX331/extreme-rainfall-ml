@@ -1,0 +1,192 @@
+{
+  "updated_at_utc": "2026-12-30T12:37:45.327272+00:00",
+  "project": "extreme-rainfall-ml",
+  "project_version": "1.0.0",
+  "protocol": "docs/experiment_protocol.md (v1.0)",
+  "seeds": [
+    42,
+    2024,
+    7,
+    123,
+    2025
+  ],
+  "primary_seed": 42,
+  "environment": {
+    "python": "3.13.3",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "numpy": "2.5.0",
+    "pandas": "3.0.5",
+    "scikit_learn": "1.9.1",
+    "scipy": "1.18.1",
+    "xgboost": "3.5.0",
+    "matplotlib": "3.11.0",
+    "pyyaml": "6.0.5"
+  },
+  "sections": {
+    "E1": {
+      "name": "模型 × 特征组",
+      "runs": 60,
+      "duration_sec": 119.79,
+      "setting": "balanced + validation-F1 threshold; 5 seeds; temporal split",
+      "selection": "max mean validation PR-AUC (no test use)",
+      "best_config": {
+        "selection_metric": "val_pr_auc_mean",
+        "selection_rule": "max mean validation PR-AUC across 5 seeds; ties -> fewer features -> model order (LR, RF, SVM, XGB); test set never used",
+        "model": "logistic_regression",
+        "model_label": "逻辑回归",
+        "feature_group": "F2",
+        "feature_count": 28,
+        "analysis_seed": 42,
+        "val_pr_auc_mean": 0.357055,
+        "val_pr_auc_std": 0.0,
+        "val_f1_mean": 0.422018,
+        "val_f1_std": 0.0,
+        "test_pr_auc_mean": 0.374667,
+        "test_pr_auc_std": 0.0,
+        "test_f1_mean": 0.440529,
+        "test_f1_std": 0.0,
+        "test_recall_mean": 0.49505,
+        "test_recall_std": 0.0,
+        "test_precision_mean": 0.396825,
+        "test_precision_std": 0.0,
+        "test_roc_auc_mean": 0.898518,
+        "test_roc_auc_std": 0.0,
+        "test_accuracy_mean": 0.92289,
+        "test_accuracy_std": 0.0,
+        "overfit_f1_gap_mean": -0.092173,
+        "selection_uses_test": false,
+        "selected_at_utc": "2026-12-30T12:24:44.849443+00:00"
+      }
+    },
+    "E7": {
+      "primary_model": "logistic_regression",
+      "primary_group": "F2",
+      "seed": 42,
+      "threshold": 0.87,
+      "n_features": 28,
+      "duration_sec": 8.38,
+      "top_features": [
+        {
+          "feature": "dew_point_lag1",
+          "description_cn": "前1日露点温度",
+          "importance_mean": 0.2395545940338159
+        },
+        {
+          "feature": "cloud_cover_lag1",
+          "description_cn": "前1日平均云量",
+          "importance_mean": 0.15806251930533383
+        },
+        {
+          "feature": "rh_mean_lag2",
+          "description_cn": "前2日平均湿度",
+          "importance_mean": 0.06385284472510519
+        },
+        {
+          "feature": "temp_mean_lag2",
+          "description_cn": "前2日均温",
+          "importance_mean": 0.059884100442093705
+        },
+        {
+          "feature": "temp_mean_lag1",
+          "description_cn": "前1日均温",
+          "importance_mean": 0.05731652607322217
+        },
+        {
+          "feature": "precip_lag1",
+          "description_cn": "前1日降水量",
+          "importance_mean": 0.050580222777599285
+        },
+        {
+          "feature": "pressure_lag3",
+          "description_cn": "前3日气压",
+          "importance_mean": 0.04740430570726738
+        },
+        {
+          "feature": "temp_min_lag1",
+          "description_cn": "前1日最低温",
+          "importance_mean": 0.03307046523539625
+        },
+        {
+          "feature": "pressure_lag1",
+          "description_cn": "前1日海平面气压",
+          "importance_mean": 0.02874433014335546
+        },
+        {
+          "feature": "sunshine_lag1",
+          "description_cn": "前1日日照时数",
+          "importance_mean": 0.027341121323575784
+        }
+      ],
+      "station_season_rows": 8,
+      "boot_ci_rows": 6,
+      "raw_reproduction_pr_auc_diff": 0.0
+    },
+    "E2": {
+      "runs": 80,
+      "duration_sec": 157.21,
+      "best_k_by_model": {
+        "logistic_regression": 20,
+        "random_forest": 10,
+        "svm": 56,
+        "xgboost": 56
+      }
+    },
+    "E3": {
+      "runs": 80,
+      "duration_sec": 144.87,
+      "n_components_for_95pct": 19,
+      "cumulative_variance_for_95pct": 0.950231,
+      "feature_rank": 43,
+      "feature_nullity": 13,
+      "exact_linear_dependencies_count": 13
+    },
+    "E4": {
+      "runs": 100,
+      "duration_sec": 314.25,
+      "strategies": [
+        "none_0.5",
+        "balanced_0.5",
+        "balanced_val_f1",
+        "oversample_0.5",
+        "oversample_val_f1"
+      ]
+    },
+    "E5": {
+      "runs": 60,
+      "duration_sec": 116.85,
+      "labels": [
+        "q90",
+        "q95",
+        "q99"
+      ]
+    },
+    "E6": {
+      "runs": 48,
+      "duration_sec": 35.74,
+      "folds": [
+        2017,
+        2018,
+        2019,
+        2020
+      ],
+      "seeds": [
+        42,
+        2024,
+        7
+      ],
+      "note": "training-period expanding-window CV only; no test data"
+    }
+  },
+  "E1_duration_sec": 119.79,
+  "E2_E7_duration_sec": 777.78,
+  "E2_E7_stage_sec": {
+    "E2": 157.46,
+    "E3": 144.88,
+    "E4": 314.26,
+    "E5": 116.87,
+    "E6": 35.75,
+    "E7": 8.38
+  },
+  "finished_at_utc": "2026-12-30T12:37:45.326835+00:00",
+  "all_key_results_generated": true
+}

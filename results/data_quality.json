@@ -1,0 +1,54 @@
+{
+  "source": "Open-Meteo Historical Weather API (default multi-source: ERA5 / ERA5-Land / ECMWF IFS)",
+  "period": {
+    "start": "2014-01-01",
+    "end": "2023-12-31"
+  },
+  "n_rows": 10956,
+  "n_stations": 3,
+  "n_daily_variables": 15,
+  "duplicates": 0,
+  "missing_cells": 0,
+  "physical_violations": {
+    "temperature_2m_mean": 0,
+    "temperature_2m_max": 0,
+    "temperature_2m_min": 0,
+    "relative_humidity_2m_mean": 0,
+    "dew_point_2m_mean": 0,
+    "surface_pressure_mean": 0,
+    "wind_speed_10m_mean": 0,
+    "wind_gusts_10m_max": 0,
+    "wind_direction_10m_dominant": 0,
+    "precipitation_sum": 0,
+    "shortwave_radiation_sum": 0,
+    "et0_fao_evapotranspiration": 0,
+    "sunshine_duration": 0,
+    "cloud_cover_mean": 0,
+    "precipitation_hours": 0
+  },
+  "iqr_outlier_counts": {
+    "wind_speed_10m_mean": 311,
+    "wind_gusts_10m_max": 216,
+    "et0_fao_evapotranspiration": 19,
+    "sunshine_duration": 1095
+  },
+  "iqr_outlier_note": "仅对非降水连续变量按站点 1.5×IQR 标记；所有离群值均保留，不做删除或截断。",
+  "continuity": {
+    "beijing": {
+      "expected_days": 3652,
+      "actual_days": 3652,
+      "missing_dates": []
+    },
+    "shijiazhuang": {
+      "expected_days": 3652,
+      "actual_days": 3652,
+      "missing_dates": []
+    },
+    "tianjin": {
+      "expected_days": 3652,
+      "actual_days": 3652,
+      "missing_dates": []
+    }
+  },
+  "data_checks_passed": true
+}

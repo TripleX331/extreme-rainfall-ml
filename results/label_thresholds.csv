@@ -1,0 +1,4 @@
+﻿station_id,station,train_days,train_mean_daily_precip_mm,full_mean_daily_precip_mm,q90_train_mm,q90_full_mm,q95_train_mm,q95_full_mm,q99_train_mm,q99_full_mm
+beijing,北京,2557,1.508,1.626,3.2,3.3,8.9,9.8,29.24,32.7
+shijiazhuang,石家庄,2557,1.287,1.441,2.7,3.1,7.82,8.34,22.11,23.6
+tianjin,天津,2557,1.444,1.556,3.1,3.3,9.2,9.5,25.53,26.7

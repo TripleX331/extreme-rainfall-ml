@@ -1,0 +1,7 @@
+﻿model,feature_group,seed,threshold,metric,estimate,ci_low,ci_high,n_boot,n_valid,confidence,method
+logistic_regression,F2,42,0.87,pr_auc,0.3746665064803441,0.2902520628858596,0.474556081009441,1000,1000,0.95,percentile_bootstrap_rows
+logistic_regression,F2,42,0.87,roc_auc,0.8985180536164871,0.8727350446485742,0.9206345076198527,1000,1000,0.95,percentile_bootstrap_rows
+logistic_regression,F2,42,0.87,f1,0.44052863436123346,0.35944700460829493,0.5166768292682927,1000,1000,0.95,percentile_bootstrap_rows
+logistic_regression,F2,42,0.87,recall,0.49504950495049505,0.3899957627118644,0.5918663977218794,1000,1000,0.95,percentile_bootstrap_rows
+logistic_regression,F2,42,0.87,precision,0.3968253968253968,0.3157894736842105,0.4817616006256517,1000,1000,0.95,percentile_bootstrap_rows
+logistic_regression,F2,42,0.87,accuracy,0.922890103217972,0.9101396478445659,0.9350333940497875,1000,1000,0.95,percentile_bootstrap_rows

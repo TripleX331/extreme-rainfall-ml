@@ -1,0 +1,89 @@
+{
+  "primary_quantile": 0.95,
+  "sensitivity_quantiles": [
+    0.9,
+    0.95,
+    0.99
+  ],
+  "threshold_source": "训练期（2014-01-01 ~ 2020-12-31）各站日降水量分位数；固定后应用于全期",
+  "thresholds_train_mm": {
+    "q90": {
+      "beijing": 3.2,
+      "shijiazhuang": 2.7,
+      "tianjin": 3.1
+    },
+    "q95": {
+      "beijing": 8.9,
+      "shijiazhuang": 7.82,
+      "tianjin": 9.2
+    },
+    "q99": {
+      "beijing": 29.24,
+      "shijiazhuang": 22.11,
+      "tianjin": 25.53
+    }
+  },
+  "thresholds_full_mm_only_for_comparison": {
+    "q90": {
+      "beijing": 3.3,
+      "shijiazhuang": 3.1,
+      "tianjin": 3.3
+    },
+    "q95": {
+      "beijing": 9.8,
+      "shijiazhuang": 8.34,
+      "tianjin": 9.5
+    },
+    "q99": {
+      "beijing": 32.7,
+      "shijiazhuang": 23.6,
+      "tianjin": 26.7
+    }
+  },
+  "rows_before_drop": 10956,
+  "rows_after_drop": 10935,
+  "dropped_rows": 21,
+  "dropped_extreme_events": 0,
+  "extreme_events_before_drop": 588,
+  "extreme_events_after_drop": 588,
+  "precipitation_context": {
+    "n_extreme": 588,
+    "median_extreme_mm": 15.8,
+    "n_extreme_ge25": 133,
+    "n_extreme_ge50": 39,
+    "share_extreme_ge25": 0.2262,
+    "share_extreme_ge50": 0.0663,
+    "interpretation": "q95 为项目自定义相对极端口径；仅少部分事件达到 25/50 mm 业务暴雨量级，不能等同于官方极端事件标准。"
+  },
+  "split": {
+    "train": {
+      "start_date": "2014-01-08",
+      "end_date": "2020-12-31",
+      "n_days": 2550,
+      "n_rows": 7650,
+      "n_extreme": 388,
+      "extreme_rate": 0.05072
+    },
+    "val": {
+      "start_date": "2021-01-01",
+      "end_date": "2022-06-30",
+      "n_days": 546,
+      "n_rows": 1638,
+      "n_extreme": 99,
+      "extreme_rate": 0.06044
+    },
+    "test": {
+      "start_date": "2022-07-01",
+      "end_date": "2023-12-31",
+      "n_days": 549,
+      "n_rows": 1647,
+      "n_extreme": 101,
+      "extreme_rate": 0.06132
+    }
+  },
+  "notes": [
+    "主标签为项目自定义的相对极端事件（站点训练期 95% 分位），不等同于气象部门业务极端事件标准。",
+    "主实验严格避免阈值使用验证/测试期信息；全期阈值仅作对照，不参与建模。",
+    "测试集不参与任何模型、阈值或特征选择决策，仅用于最终评价。"
+  ]
+}

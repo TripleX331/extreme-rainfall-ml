@@ -1,0 +1,4 @@
+﻿station_id,station,requested_latitude,requested_longitude,api_latitude,api_longitude,elevation_m,timezone,utc_offset_seconds,n_days,start_date,end_date
+beijing,北京,39.9042,116.4074,39.89455,116.35983,47.0,Asia/Shanghai,28800,3652,2014-01-01,2023-12-31
+tianjin,天津,39.0842,117.2009,39.121265,117.1978,2.0,Asia/Shanghai,28800,3652,2014-01-01,2023-12-31
+shijiazhuang,石家庄,38.0428,114.5149,38.066784,114.46837,75.0,Asia/Shanghai,28800,3652,2014-01-01,2023-12-31

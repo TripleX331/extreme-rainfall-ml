@@ -1,0 +1,16 @@
+﻿raw_column,clean_column,description_cn,unit_raw,role
+temperature_2m_mean,temp_mean,日平均气温,°C,建模输入（经清洗/滞后后使用）
+temperature_2m_max,temp_max,日最高气温,°C,建模输入（经清洗/滞后后使用）
+temperature_2m_min,temp_min,日最低气温,°C,建模输入（经清洗/滞后后使用）
+relative_humidity_2m_mean,rh_mean,日平均相对湿度,%,建模输入（经清洗/滞后后使用）
+dew_point_2m_mean,dew_point,日平均露点温度,°C,建模输入（经清洗/滞后后使用）
+surface_pressure_mean,pressure,日平均气压,hPa,建模输入（经清洗/滞后后使用）
+wind_speed_10m_mean,wind_speed,日平均风速,km/h,建模输入（经清洗/滞后后使用）
+wind_gusts_10m_max,wind_gust,日最大阵风,km/h,建模输入（经清洗/滞后后使用）
+wind_direction_10m_dominant,wind_dir,日主导风向,°,建模输入（经清洗/滞后后使用）
+precipitation_sum,precip,日降水量,mm,目标（标签定义）
+shortwave_radiation_sum,shortwave,日短波辐射总量,MJ/m²,建模输入（经清洗/滞后后使用）
+et0_fao_evapotranspiration,et0,参考蒸散量,mm,建模输入（经清洗/滞后后使用）
+sunshine_duration,sunshine,日照时数,s,建模输入（经清洗/滞后后使用）
+cloud_cover_mean,cloud_cover,日平均云量,%,建模输入（经清洗/滞后后使用）
+precipitation_hours,precip_hours,降水时数,h,仅作质量检查，不进入模型
